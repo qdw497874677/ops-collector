@@ -3,10 +3,12 @@ package com.otel.gateway.app.processor;
 import com.otel.gateway.app.service.IProcessor;
 import com.otel.gateway.domain.model.DataPoint;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 处理器链路
@@ -77,11 +79,45 @@ public class ProcessorChainApp implements IProcessor {
     public Flux<DataPoint> process(Flux<DataPoint> input) {
         Objects.requireNonNull(input, "input flux cannot be null");
         
+        if (!shortCircuit) {
+            Flux<DataPoint> current = input;
+            for (IProcessor processor : processors) {
+                current = processor.process(current);
+            }
+            return current;
+        }
+        
+        return processWithShortCircuit(input);
+    }
+    
+    private Flux<DataPoint> processWithShortCircuit(Flux<DataPoint> input) {
         Flux<DataPoint> current = input;
         
         for (IProcessor processor : processors) {
-            current = processor.process(current);
-            if (shortCircuit) break;
+            Flux<DataPoint> next = processor.process(current);
+            
+            final Flux<DataPoint> previous = current;
+            final AtomicReference<Boolean> shouldStop = new AtomicReference<>(false);
+            final AtomicReference<Boolean> hasError = new AtomicReference<>(false);
+            
+            List<DataPoint> dataPoints = next
+                .collectList()
+                .doOnNext(list -> {
+                    if (list.isEmpty()) {
+                        shouldStop.set(true);
+                    }
+                })
+                .onErrorResume(e -> {
+                    hasError.set(true);
+                    return Mono.empty();
+                })
+                .block();
+            
+            if (hasError.get() || shouldStop.get()) {
+                return next;
+            }
+            
+            current = Flux.fromIterable(dataPoints);
         }
         
         return current;

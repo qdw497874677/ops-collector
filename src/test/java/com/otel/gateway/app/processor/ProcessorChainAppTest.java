@@ -301,13 +301,18 @@ class ProcessorChainAppTest {
     }
 
     @Test
-    @DisplayName("Short circuit mode should only execute first processor")
+    @DisplayName("Short circuit mode should stop when processor returns empty")
     void testShortCircuitWithEmptyResult() {
-        IProcessor filterAll = input -> Flux.empty();
+        AtomicInteger firstCounter = new AtomicInteger(0);
+        AtomicInteger secondCounter = new AtomicInteger(0);
         
-        AtomicInteger counter = new AtomicInteger(0);
+        IProcessor filterAll = input -> {
+            firstCounter.incrementAndGet();
+            return Flux.empty();
+        };
+        
         IProcessor afterFilter = input -> {
-            counter.incrementAndGet();
+            secondCounter.incrementAndGet();
             return input;
         };
         
@@ -319,7 +324,8 @@ class ProcessorChainAppTest {
         StepVerifier.create(result)
             .verifyComplete();
         
-        assertEquals(0, counter.get(), "Second processor should not be executed in short circuit mode");
+        assertEquals(1, firstCounter.get(), "First processor should be executed");
+        assertEquals(0, secondCounter.get(), "Second processor should not be executed after empty result");
     }
 
     @Test
@@ -444,8 +450,8 @@ class ProcessorChainAppTest {
     }
 
     @Test
-    @DisplayName("Short circuit mode should stop after first processor even with successful results")
-    void testShortCircuitStopsAfterFirst() {
+    @DisplayName("Short circuit mode should continue when processor returns data")
+    void testShortCircuitContinuesWithSuccessfulResult() {
         AtomicInteger callCounter = new AtomicInteger(0);
         
         IProcessor processor1 = input -> {
@@ -469,11 +475,11 @@ class ProcessorChainAppTest {
         Flux<DataPoint> result = chain.process(Flux.just(createDataPoint(1), createDataPoint(2)));
         
         StepVerifier.create(result)
-            .assertNext(dp -> assertEquals(2, dp.getTimestamp()))
-            .assertNext(dp -> assertEquals(3, dp.getTimestamp()))
+            .assertNext(dp -> assertEquals(4, dp.getTimestamp()))
+            .assertNext(dp -> assertEquals(6, dp.getTimestamp()))
             .verifyComplete();
         
-        assertEquals(1, callCounter.get(), "Only first processor should be executed in short circuit mode");
+        assertEquals(3, callCounter.get(), "All processors should be executed when results are not empty");
     }
 
     @Test
@@ -523,6 +529,34 @@ class ProcessorChainAppTest {
         assertThrows(NullPointerException.class, () -> {
             chain.process(input).blockLast();
         });
+    }
+
+    @Test
+    @DisplayName("Short circuit mode should stop when processor returns error")
+    void testShortCircuitWithError() {
+        AtomicInteger firstCounter = new AtomicInteger(0);
+        AtomicInteger secondCounter = new AtomicInteger(0);
+        
+        IProcessor errorProcessor = input -> {
+            firstCounter.incrementAndGet();
+            return Flux.error(new RuntimeException("Test error"));
+        };
+        
+        IProcessor afterError = input -> {
+            secondCounter.incrementAndGet();
+            return input;
+        };
+        
+        List<IProcessor> processors = Arrays.asList(errorProcessor, afterError);
+        ProcessorChainApp chain = new ProcessorChainApp(processors, true);
+        
+        Flux<DataPoint> result = chain.process(Flux.just(createDataPoint(1)));
+        
+        StepVerifier.create(result)
+            .verifyError(RuntimeException.class);
+        
+        assertEquals(1, firstCounter.get(), "First processor should be executed");
+        assertEquals(0, secondCounter.get(), "Second processor should not be executed after error");
     }
 
     private IProcessor createIdentityProcessor() {
