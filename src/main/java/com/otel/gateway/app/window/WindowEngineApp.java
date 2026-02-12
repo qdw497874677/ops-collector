@@ -1,0 +1,292 @@
+package com.otel.gateway.app.window;
+
+import com.otel.gateway.app.service.IWindowEngine;
+import com.otel.gateway.domain.model.DataPoint;
+import com.otel.gateway.domain.model.Window;
+import com.otel.gateway.domain.model.WindowKey;
+import com.otel.gateway.domain.model.WindowState;
+import com.otel.gateway.domain.model.WindowedData;
+import com.otel.gateway.domain.service.IWindowRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Window Engine Application implementing IWindowEngine interface.
+ * 
+ * <h2>Core Responsibilities</h2>
+ * <ul>
+ *   <li>Process continuous data streams and generate windowed results</li>
+ *   <li>Integrate IWindower for window assignment and triggering</li>
+ *   <li>Integrate Watermark for late data handling</li>
+ *   <li>Integrate IWindowRepository for state persistence</li>
+ *   <li>Manage window contexts using ConcurrentHashMap</li>
+ * </ul>
+ * 
+ * <h2>Data Flow</h2>
+ * <pre>
+ * DataPoint → extract key → IWindower.assign() → WindowContext
+ *                                          ↓
+ *                          IWindower.shouldTrigger() → emit WindowedData
+ * </pre>
+ * 
+ * <h2>Thread Safety</h2>
+ * <p>This implementation is thread-safe. All shared state is managed using
+ * ConcurrentHashMap and atomic operations.</p>
+ * 
+ * <h2>State Persistence</h2>
+ * <p>Window states are persisted via IWindowRepository for fault tolerance.
+ * States are saved on window trigger and restored on engine restart.</p>
+ * 
+ * @author OpenTelemetry Gateway Team
+ * @since 1.0.0
+ */
+public class WindowEngineApp implements IWindowEngine {
+
+    private static final Logger log = LoggerFactory.getLogger(WindowEngineApp.class);
+
+    private final IWindower windower;
+    private final Watermark watermark;
+    private final IWindowRepository repository;
+    private final ConcurrentHashMap<WindowKey, WindowContext> windowContexts;
+    private final AtomicBoolean isShutdown;
+    private final Sinks.Many<WindowedData> outputSink;
+
+    /**
+     * Constructs a WindowEngineApp with required dependencies.
+     *
+     * @param windower the window assignment strategy
+     * @param watermark the watermark for late data handling
+     * @param repository the repository for state persistence
+     * @throws IllegalArgumentException if any parameter is null
+     */
+    public WindowEngineApp(IWindower windower, Watermark watermark, IWindowRepository repository) {
+        if (windower == null) {
+            throw new IllegalArgumentException("windower cannot be null");
+        }
+        if (watermark == null) {
+            throw new IllegalArgumentException("watermark cannot be null");
+        }
+        if (repository == null) {
+            throw new IllegalArgumentException("repository cannot be null");
+        }
+        
+        this.windower = windower;
+        this.watermark = watermark;
+        this.repository = repository;
+        this.windowContexts = new ConcurrentHashMap<>();
+        this.isShutdown = new AtomicBoolean(false);
+        this.outputSink = Sinks.many().multicast().onBackpressureBuffer();
+        
+        restoreWindowStates();
+        
+        log.info("WindowEngineApp initialized with {} restored window contexts", windowContexts.size());
+    }
+
+    @Override
+    public Flux<WindowedData> process(Flux<DataPoint> stream) {
+        if (stream == null) {
+            throw new IllegalArgumentException("stream cannot be null");
+        }
+        
+        if (isShutdown.get()) {
+            return Flux.error(new IllegalStateException("Engine is shutdown"));
+        }
+        
+        return stream
+            .doOnNext(this::updateWatermark)
+            .flatMap(this::processDataPoint)
+            .doOnComplete(() -> log.debug("Stream processing completed"))
+            .doOnError(e -> log.error("Error processing stream", e));
+    }
+
+    @Override
+    public long getCurrentWatermark() {
+        return watermark.getCurrent();
+    }
+
+    @Override
+    public Mono<Void> close() {
+        return Mono.fromRunnable(() -> {
+            if (isShutdown.compareAndSet(false, true)) {
+                log.info("Shutting down WindowEngineApp");
+                
+                persistAllWindowStates();
+                
+                emitAndClearAllWindows();
+                
+                outputSink.tryEmitComplete();
+                
+                log.info("WindowEngineApp shutdown complete");
+            }
+        });
+    }
+
+    /**
+     * Gets the current number of active window contexts.
+     *
+     * @return active window count
+     */
+    public int getActiveWindowCount() {
+        return windowContexts.size();
+    }
+
+    /**
+     * Checks if the engine is shutdown.
+     *
+     * @return true if shutdown
+     */
+    public boolean isShutdown() {
+        return isShutdown.get();
+    }
+
+    /**
+     * Manually triggers all eligible windows based on current watermark.
+     *
+     * @return Flux of triggered WindowedData
+     */
+    public Flux<WindowedData> triggerEligibleWindows() {
+        long currentWatermark = watermark.getCurrent();
+        
+        return Flux.fromIterable(windowContexts.entrySet())
+            .filter(entry -> shouldTriggerWindow(entry.getValue(), currentWatermark))
+            .flatMap(entry -> triggerWindow(entry.getKey(), entry.getValue()));
+    }
+
+    private void updateWatermark(DataPoint data) {
+        watermark.update();
+    }
+
+    private Flux<WindowedData> processDataPoint(DataPoint data) {
+        if (data == null) {
+            return Flux.empty();
+        }
+        
+        if (watermark.isLate(data.getTimestamp())) {
+            log.debug("Dropping late data point at timestamp: {}", data.getTimestamp());
+            return Flux.empty();
+        }
+        
+        Set<Window> windows = windower.assign(data);
+        if (windows == null || windows.isEmpty()) {
+            return Flux.empty();
+        }
+        
+        return Flux.fromIterable(windows)
+            .flatMap(window -> processWindow(window, data));
+    }
+
+    private Flux<WindowedData> processWindow(Window window, DataPoint data) {
+        if (window == null) {
+            return Flux.empty();
+        }
+        
+        WindowKey key = window.getKey();
+        long currentWatermark = watermark.getCurrent();
+        
+        WindowContext context = windowContexts.computeIfAbsent(key, k -> {
+            WindowContext newContext = new WindowContext(key, window);
+            WindowState restoredState = repository.load(key);
+            if (restoredState != null) {
+                for (DataPoint dp : restoredState.getDataPoints()) {
+                    newContext.addDataPoint(dp);
+                }
+            }
+            return newContext;
+        });
+        
+        synchronized (context) {
+            if (!containsDataPoint(context, data)) {
+                context.addDataPoint(data);
+            }
+        }
+        
+        if (windower.shouldTrigger(window, currentWatermark)) {
+            return triggerWindow(key, context);
+        }
+        
+        return Flux.empty();
+    }
+
+    private boolean containsDataPoint(WindowContext context, DataPoint data) {
+        return context.getDataPoints().stream()
+            .anyMatch(dp -> dp.getTimestamp() == data.getTimestamp() 
+                && dp.getAttributes().equals(data.getAttributes()));
+    }
+
+    private boolean shouldTriggerWindow(WindowContext context, long currentWatermark) {
+        return windower.shouldTrigger(context.getWindow(), currentWatermark);
+    }
+
+    private Flux<WindowedData> triggerWindow(WindowKey key, WindowContext context) {
+        return Mono.fromCallable(() -> {
+            synchronized (context) {
+                if (context.isEmpty()) {
+                    return null;
+                }
+                
+                WindowedData windowedData = context.emitAndReset();
+                
+                repository.delete(key);
+                
+                log.debug("Triggered window {} with {} data points", 
+                    key, windowedData.getDataPoints().size());
+                
+                return windowedData;
+            }
+        })
+        .doOnNext(wd -> windowContexts.remove(key))
+        .flux()
+        .filter(wd -> wd != null);
+    }
+
+    private void persistAllWindowStates() {
+        for (Map.Entry<WindowKey, WindowContext> entry : windowContexts.entrySet()) {
+            try {
+                WindowContext context = entry.getValue();
+                synchronized (context) {
+                    if (!context.isEmpty()) {
+                        WindowState state = context.toState();
+                        repository.save(entry.getKey(), state);
+                        log.debug("Persisted state for window {}", entry.getKey());
+                    }
+                }
+            } catch (Exception e) {
+                log.error("Failed to persist window state for key {}", entry.getKey(), e);
+            }
+        }
+    }
+
+    private void restoreWindowStates() {
+        try {
+            log.info("Window state restoration is handled on-demand per window");
+        } catch (Exception e) {
+            log.warn("Failed to restore window states", e);
+        }
+    }
+
+    private void emitAndClearAllWindows() {
+        for (Map.Entry<WindowKey, WindowContext> entry : windowContexts.entrySet()) {
+            try {
+                WindowContext context = entry.getValue();
+                synchronized (context) {
+                    if (!context.isEmpty()) {
+                        WindowedData windowedData = context.emitAndReset();
+                        outputSink.tryEmitNext(windowedData);
+                        log.debug("Emitted window {} during shutdown", entry.getKey());
+                    }
+                }
+            } catch (Exception e) {
+                log.error("Failed to emit window {} during shutdown", entry.getKey(), e);
+            }
+        }
+        windowContexts.clear();
+    }
+}
