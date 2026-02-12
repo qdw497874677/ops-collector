@@ -2,7 +2,7 @@ package com.otel.gateway.domain.model;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.ArrayList;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 窗口领域模型
@@ -31,8 +31,8 @@ public class Window {
         this.key = key;
         this.startTime = startTime;
         this.dataPoints = dataPoints != null
-                ? new ArrayList<>(dataPoints)
-                : new ArrayList<>();
+                ? new CopyOnWriteArrayList<>(dataPoints)
+                : new CopyOnWriteArrayList<>();
         this.windowType = null;
     }
 

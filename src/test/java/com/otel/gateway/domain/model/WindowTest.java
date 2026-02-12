@@ -4,6 +4,10 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WindowTest {
@@ -89,5 +93,33 @@ class WindowTest {
         
         // currentTime=5000, sessionGap=1s, 5000-4000=1000 < 2000
         assertFalse(window.isExpired(5000L, Duration.ofSeconds(1)));
+    }
+    
+    @Test
+    void testConcurrentDataPointAccess() throws Exception {
+        Window window = new Window(
+            new WindowKey("trace-1"),
+            1000L,
+            new ArrayList<>()
+        );
+
+        CountDownLatch latch = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(10);
+
+        for (int i = 0; i < 100; i++) {
+            executor.submit(() -> {
+                try {
+                    latch.await();
+                    window.getDataPoints().add(DataPoint.builder().build());
+                } catch (Exception e) {
+                }
+            });
+        }
+
+        latch.countDown();
+        executor.shutdown();
+        executor.awaitTermination(5, TimeUnit.SECONDS);
+
+        assertEquals(100, window.getDataPoints().size());
     }
 }
