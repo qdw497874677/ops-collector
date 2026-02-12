@@ -6,7 +6,7 @@ import com.otel.gateway.domain.model.Window;
 import com.otel.gateway.domain.model.WindowKey;
 import com.otel.gateway.domain.model.WindowState;
 import com.otel.gateway.domain.model.WindowedData;
-import com.otel.gateway.domain.service.IWindowRepository;
+import com.otel.gateway.domain.repository.IWindowRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Flux;

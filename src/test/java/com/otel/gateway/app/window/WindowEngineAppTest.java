@@ -6,7 +6,7 @@ import com.otel.gateway.domain.model.WindowKey;
 import com.otel.gateway.domain.model.WindowState;
 import com.otel.gateway.domain.model.WindowType;
 import com.otel.gateway.domain.model.WindowedData;
-import com.otel.gateway.domain.service.IWindowRepository;
+import com.otel.gateway.domain.repository.IWindowRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

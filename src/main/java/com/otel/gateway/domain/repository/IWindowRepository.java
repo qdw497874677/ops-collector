@@ -1,4 +1,4 @@
-package com.otel.gateway.domain.service;
+package com.otel.gateway.domain.repository;
 
 import com.otel.gateway.domain.model.WindowState;
 import com.otel.gateway.domain.model.WindowKey;
