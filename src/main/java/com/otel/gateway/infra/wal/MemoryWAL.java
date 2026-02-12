@@ -1,9 +1,13 @@
 package com.otel.gateway.infra.wal;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -16,96 +20,115 @@ import java.util.concurrent.atomic.AtomicLong;
  * @since 1.0.0
  */
 public class MemoryWAL implements IWAL {
+    private static final double HEALTH_THRESHOLD = 0.9;
+
     private final long maxMemoryBytes;
+    private final Executor executor;
     private final AtomicLong sequenceGenerator = new AtomicLong(0);
     private final ConcurrentHashMap<Long, byte[]> buffer = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, Long> timestamps = new ConcurrentHashMap<>();
     private final AtomicLong usedMemory = new AtomicLong(0);
     private final ConcurrentHashMap<String, byte[]> stateStore = new ConcurrentHashMap<>();
     private volatile boolean closed = false;
 
     public MemoryWAL(long maxMemoryBytes) {
+        this(maxMemoryBytes, ForkJoinPool.commonPool());
+    }
+
+    public MemoryWAL(long maxMemoryBytes, Executor executor) {
+        if (maxMemoryBytes <= 0) {
+            throw new IllegalArgumentException("maxMemoryBytes must be positive");
+        }
         this.maxMemoryBytes = maxMemoryBytes;
+        this.executor = executor != null ? executor : ForkJoinPool.commonPool();
     }
 
     @Override
     public CompletableFuture<Position> append(byte[] data) {
         return CompletableFuture.supplyAsync(() -> {
-            if (closed) {
-                throw new IllegalStateException("WAL is closed");
+            ensureOpen();
+
+            if (data == null) {
+                throw new IllegalArgumentException("data cannot be null");
             }
-            if (usedMemory.get() + data.length > maxMemoryBytes) {
-                throw new WALFullException("WAL is full: " + usedMemory.get() + "/" + maxMemoryBytes);
-            }
+
+            long current, newValue;
+            do {
+                current = usedMemory.get();
+                newValue = current + data.length;
+                if (newValue > maxMemoryBytes) {
+                    throw new WALFullException("WAL is full: " + current + "/" + maxMemoryBytes);
+                }
+            } while (!usedMemory.compareAndSet(current, newValue));
 
             long seq = sequenceGenerator.incrementAndGet();
             buffer.put(seq, data);
-            usedMemory.addAndGet(data.length);
+            long timestamp = System.currentTimeMillis();
+            timestamps.put(seq, timestamp);
 
-            return new Position(seq, System.currentTimeMillis());
-        });
+            return new Position(seq, timestamp);
+        }, executor);
     }
 
     @Override
     public CompletableFuture<List<Record>> read(Position position, int limit) {
         return CompletableFuture.supplyAsync(() -> {
-            if (closed) {
-                throw new IllegalStateException("WAL is closed");
-            }
+            ensureOpen();
+
             List<Record> records = new ArrayList<>();
             long startSeq = position.getSequence();
 
             for (long i = startSeq; i < startSeq + limit && i <= sequenceGenerator.get(); i++) {
                 byte[] data = buffer.get(i);
                 if (data != null) {
-                    records.add(new Record(new Position(i, 0), data));
+                    Long storedTimestamp = timestamps.get(i);
+                    records.add(new Record(new Position(i, storedTimestamp != null ? storedTimestamp : 0), data));
                 }
             }
 
             return records;
-        });
+        }, executor);
     }
 
     @Override
     public CompletableFuture<Position> ack(Position position) {
         return CompletableFuture.supplyAsync(() -> {
-            if (closed) {
-                throw new IllegalStateException("WAL is closed");
-            }
+            ensureOpen();
+
             long ackSeq = position.getSequence();
             long freed = 0;
 
-            for (Long seq : buffer.keySet()) {
-                if (seq <= ackSeq) {
-                    byte[] data = buffer.remove(seq);
-                    if (data != null) {
-                        freed += data.length;
-                    }
+            Iterator<Map.Entry<Long, byte[]>> it = buffer.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<Long, byte[]> entry = it.next();
+                if (entry.getKey() <= ackSeq) {
+                    freed += entry.getValue().length;
+                    it.remove();
                 }
             }
 
-            usedMemory.addAndGet(-freed);
+            if (freed > 0) {
+                usedMemory.addAndGet(-freed);
+            }
+
             return position;
-        });
+        }, executor);
     }
 
     @Override
     public CompletableFuture<Void> saveState(String key, byte[] state) {
         return CompletableFuture.runAsync(() -> {
-            if (closed) {
-                throw new IllegalStateException("WAL is closed");
-            }
+            ensureOpen();
             stateStore.put(key, state);
-        });
+        }, executor);
     }
 
     @Override
     public CompletableFuture<byte[]> loadState(String key) {
         return CompletableFuture.supplyAsync(() -> {
-            if (closed) {
-                throw new IllegalStateException("WAL is closed");
-            }
+            ensureOpen();
             return stateStore.get(key);
-        });
+        }, executor);
     }
 
     @Override
@@ -121,21 +144,29 @@ public class MemoryWAL implements IWAL {
     @Override
     public CompletableFuture<Void> close() {
         return CompletableFuture.runAsync(() -> {
+            ensureOpen();
             closed = true;
             buffer.clear();
+            timestamps.clear();
             stateStore.clear();
             usedMemory.set(0);
-        });
+        }, executor);
     }
 
     @Override
     public CompletableFuture<HealthStatus> health() {
         return CompletableFuture.supplyAsync(() -> {
             long used = usedMemory.get();
-            boolean healthy = used < (maxMemoryBytes * 0.9);
+            boolean healthy = used < (maxMemoryBytes * HEALTH_THRESHOLD);
             String message = healthy ? "OK" : "WAL is 90% full";
 
             return new HealthStatus(healthy, message, used, maxMemoryBytes);
-        });
+        }, executor);
+    }
+
+    private void ensureOpen() {
+        if (closed) {
+            throw new IllegalStateException("WAL is closed");
+        }
     }
 }
