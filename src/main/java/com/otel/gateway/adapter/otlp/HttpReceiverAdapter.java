@@ -27,16 +27,15 @@ import java.util.concurrent.ConcurrentHashMap;
  * HTTP adapter for receiving OpenTelemetry traces via OTLP JSON format.
  * 
  * <p>This adapter implements an HTTP server that accepts OTLP trace data in JSON format
- * and converts it to DataPoint objects for processing by the window engine.</p>
+ * and automatically connects to the window engine for processing.</p>
  * 
  * <h2>Usage Example</h2>
  * <pre>{@code
  * IWindowEngine windowEngine = new WindowEngineApp(...);
  * HttpReceiverAdapter receiver = new HttpReceiverAdapter(4318, windowEngine);
- * receiver.start();
+ * receiver.start();  // Automatically connects to window engine
  * 
- * Flux<DataPoint> stream = receiver.getDataStream();
- * windowEngine.process(stream).subscribe(...);
+ * // Data is automatically processed through windowEngine
  * 
  * // On shutdown
  * receiver.stop();
@@ -46,8 +45,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>This implementation is thread-safe and can handle concurrent HTTP requests.</p>
  * 
  * <h2>Reactive Streams</h2>
- * <p>This adapter uses Project Reactor for non-blocking I/O and returns a reactive
- * Flux<DataPoint> stream.</p>
+ * <p>This adapter uses Project Reactor for non-blocking I/O and automatically
+ * subscribes to window engine for processing.</p>
  */
 public class HttpReceiverAdapter {
 
@@ -59,6 +58,7 @@ public class HttpReceiverAdapter {
     private Disposable server;
     private final Sinks.Many<DataPoint> dataSink;
     private volatile boolean started = false;
+    private Disposable processingDisposable;
 
     /**
      * Creates a new HTTP receiver adapter.
@@ -101,6 +101,15 @@ public class HttpReceiverAdapter {
         started = true;
         logger.info("HTTP server started on port {}", port);
 
+        processingDisposable = windowEngine.process(dataSink.asFlux())
+            .subscribe(
+                data -> logger.debug("Processed data point: {}", data),
+                error -> logger.error("Error in window engine processing", error),
+                () -> logger.info("Window engine processing complete")
+            );
+
+        logger.info("Connected to window engine");
+
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             if (started) {
                 logger.info("Shutting down HTTP server due to JVM shutdown");
@@ -142,6 +151,11 @@ public class HttpReceiverAdapter {
     public void stop() throws InterruptedException {
         if (!started) {
             throw new IllegalStateException("Server not started");
+        }
+
+        if (processingDisposable != null) {
+            processingDisposable.dispose();
+            logger.debug("Disconnected from window engine");
         }
 
         if (server != null) {

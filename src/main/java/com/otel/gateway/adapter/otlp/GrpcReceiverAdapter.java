@@ -11,6 +11,7 @@ import io.opentelemetry.proto.collector.trace.v1.TraceServiceGrpc;
 import io.opentelemetry.proto.trace.v1.ResourceSpans;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 
@@ -31,6 +32,7 @@ public class GrpcReceiverAdapter {
     private Server server;
     private final Sinks.Many<DataPoint> dataSink;
     private volatile boolean started = false;
+    private Disposable processingDisposable;
 
     public GrpcReceiverAdapter(int port, IWindowEngine windowEngine) {
         if (windowEngine == null) {
@@ -53,6 +55,15 @@ public class GrpcReceiverAdapter {
 
         started = true;
         logger.info("gRPC server started on port {}", port);
+
+        processingDisposable = windowEngine.process(dataSink.asFlux())
+            .subscribe(
+                data -> logger.debug("Processed data point: {}", data),
+                error -> logger.error("Error in window engine processing", error),
+                () -> logger.info("Window engine processing complete")
+            );
+
+        logger.info("Connected to window engine");
 
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             if (started) {
@@ -77,6 +88,11 @@ public class GrpcReceiverAdapter {
     public void stop() throws InterruptedException {
         if (!started) {
             throw new IllegalStateException("Server not started");
+        }
+
+        if (processingDisposable != null) {
+            processingDisposable.dispose();
+            logger.debug("Disconnected from window engine");
         }
 
         if (server != null) {
