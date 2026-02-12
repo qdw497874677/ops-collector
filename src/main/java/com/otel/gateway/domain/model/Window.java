@@ -1,0 +1,98 @@
+package com.otel.gateway.domain.model;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.ArrayList;
+
+/**
+ * 窗口领域模型
+ * COLA: 领域模型
+ *
+ * <p>表示一个时间窗口，包含窗口键、开始时间和数据点列表。</p>
+ *
+ * @author OpenTelemetry Gateway Team
+ * @since 1.0.0
+ */
+public class Window {
+
+    private final WindowKey key;
+    private final long startTime;
+    private final List<DataPoint> dataPoints;
+
+    /**
+     * 构造窗口
+     *
+     * @param key 窗口键
+     * @param startTime 窗口开始时间（毫秒）
+     * @param dataPoints 数据点列表，null会被转换为空列表
+     */
+    public Window(WindowKey key, long startTime, List<DataPoint> dataPoints) {
+        this.key = key;
+        this.startTime = startTime;
+        this.dataPoints = dataPoints != null
+                ? new ArrayList<>(dataPoints)
+                : new ArrayList<>();
+    }
+
+    /**
+     * 检查窗口是否已过期
+     *
+     * @param currentTime 当前时间
+     * @param sessionGap 会话间隔
+     * @return 如果窗口为空且超过2倍sessionGap则返回true
+     */
+    public boolean isExpired(long currentTime, Duration sessionGap) {
+        return dataPoints.isEmpty()
+                && (currentTime - getLastUpdateTime()) > sessionGap.toMillis() * 2;
+    }
+
+    /**
+     * 获取窗口键
+     *
+     * @return 窗口键
+     */
+    public WindowKey getKey() {
+        return key;
+    }
+
+    /**
+     * 获取窗口开始时间
+     *
+     * @return 开始时间（毫秒）
+     */
+    public long getStartTime() {
+        return startTime;
+    }
+
+    /**
+     * 获取数据点列表
+     *
+     * <p>返回的列表是可变的，可以添加新的数据点。</p>
+     *
+     * @return 数据点列表
+     */
+    public List<DataPoint> getDataPoints() {
+        return dataPoints;
+    }
+
+    /**
+     * 获取最后更新时间
+     *
+     * @return 最后更新时间（毫秒），如果无数据则返回开始时间
+     */
+    public long getLastUpdateTime() {
+        return dataPoints.isEmpty()
+                ? startTime
+                : dataPoints.get(dataPoints.size() - 1).getTimestamp();
+    }
+
+    @Override
+    public String toString() {
+        return "Window{" +
+                "key=" + key +
+                ", startTime=" + startTime +
+                ", dataPoints=" + dataPoints.size() +
+                ", lastUpdate=" + getLastUpdateTime() +
+                '}';
+    }
+}
