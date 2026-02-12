@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.TimeUnit;
 
 public class RedisWAL implements IWAL {
     
@@ -36,16 +37,18 @@ public class RedisWAL implements IWAL {
     private static final String SIZE_KEY = "wal:size";
     private static final double HEALTH_THRESHOLD = 0.9;
     
+    /**
+     * Creates RedisWAL with blocking connection.
+     * @deprecated Use {@link #createAsync(String, int, String, long)} for non-blocking creation
+     */
+    @Deprecated
     public RedisWAL(String host, int port, String keyPrefix, long maxMemoryBytes) {
         this(host, port, keyPrefix, maxMemoryBytes, ForkJoinPool.commonPool());
     }
     
     /**
-     * Constructs a RedisWAL and establishes synchronous connection to Redis.
-     * 
-     * <p><b>Connection</b>: This constructor blocks until connection is established
-     * or throws RedisConnectionException if connection fails.</p>
-     * 
+     * Creates RedisWAL with blocking connection.
+     * @deprecated Use {@link #createAsync(String, int, String, long, Executor)} for non-blocking creation
      * @param host Redis server host
      * @param port Redis server port
      * @param keyPrefix prefix for Redis keys (null defaults to "otel:wal")
@@ -53,6 +56,7 @@ public class RedisWAL implements IWAL {
      * @param executor executor for async operations
      * @throws IllegalArgumentException if maxMemoryBytes <= 0
      */
+    @Deprecated
     public RedisWAL(String host, int port, String keyPrefix, long maxMemoryBytes, Executor executor) {
         this(createClient(host, port), host, port, keyPrefix, maxMemoryBytes, executor);
     }
@@ -79,6 +83,49 @@ public class RedisWAL implements IWAL {
         this.executor = executor != null ? executor : ForkJoinPool.commonPool();
         
         connect();
+    }
+    
+    /**
+     * Create RedisWAL asynchronously.
+     * @param host Redis server host
+     * @param port Redis server port
+     * @param keyPrefix prefix for Redis keys (null defaults to "otel:wal")
+     * @param maxMemoryBytes maximum WAL size in bytes
+     * @return CompletableFuture that completes when connection is established
+     */
+    public static CompletableFuture<RedisWAL> createAsync(String host, int port, String keyPrefix, long maxMemoryBytes) {
+        return createAsync(host, port, keyPrefix, maxMemoryBytes, ForkJoinPool.commonPool());
+    }
+    
+    /**
+     * Package-private async factory for testing with mocked RedisClient.
+     * @param client RedisClient (may be mocked for testing)
+     * @param host Redis server host
+     * @param port Redis server port
+     * @param keyPrefix prefix for Redis keys (null defaults to "otel:wal")
+     * @param maxMemoryBytes maximum WAL size in bytes
+     * @param executor executor for async operations
+     * @return CompletableFuture that completes when connection is established
+     */
+    static CompletableFuture<RedisWAL> createAsync(RedisClient client, String host, int port, String keyPrefix, long maxMemoryBytes, Executor executor) {
+        return CompletableFuture.supplyAsync(() -> {
+            RedisWAL wal = new RedisWAL(client, host, port, keyPrefix, maxMemoryBytes, executor);
+            return wal;
+        });
+    }
+    
+    /**
+     * Create RedisWAL asynchronously.
+     * @param host Redis server host
+     * @param port Redis server port
+     * @param keyPrefix prefix for Redis keys (null defaults to "otel:wal")
+     * @param maxMemoryBytes maximum WAL size in bytes
+     * @param executor executor for async operations
+     * @return CompletableFuture that completes when connection is established
+     */
+    public static CompletableFuture<RedisWAL> createAsync(String host, int port, String keyPrefix, long maxMemoryBytes, Executor executor) {
+        RedisClient client = createClient(host, port);
+        return createAsync(client, host, port, keyPrefix, maxMemoryBytes, executor);
     }
     
     private static RedisClient createClient(String host, int port) {

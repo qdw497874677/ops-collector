@@ -14,6 +14,9 @@ import org.mockito.MockitoAnnotations;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -125,6 +128,21 @@ class RedisWALTest {
         });
         
         assertTrue(ex.getMessage().contains("closed"));
+    }
+    
+    @Test
+    void testAsyncCreationWithMockedClient() throws Exception {
+        CompletableFuture<RedisWAL> futureWal = RedisWAL.createAsync(mockRedisClient, "localhost", 6379, "test:wal", 1024, ForkJoinPool.commonPool());
+        
+        assertNotNull(futureWal);
+        assertFalse(futureWal.isCompletedExceptionally());
+        
+        RedisWAL wal = futureWal.get(5, TimeUnit.SECONDS);
+        assertNotNull(wal);
+        
+        redisWAL = wal;
+        
+        verify(mockRedisClient, atLeastOnce()).connect(any(RedisCodec.class));
     }
     
     // Helper methods
