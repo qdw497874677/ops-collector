@@ -301,7 +301,7 @@ class ProcessorChainAppTest {
     }
 
     @Test
-    @DisplayName("Should handle processor that filters all items in short circuit mode")
+    @DisplayName("Short circuit mode should only execute first processor")
     void testShortCircuitWithEmptyResult() {
         IProcessor filterAll = input -> Flux.empty();
         
@@ -318,6 +318,8 @@ class ProcessorChainAppTest {
         
         StepVerifier.create(result)
             .verifyComplete();
+        
+        assertEquals(0, counter.get(), "Second processor should not be executed in short circuit mode");
     }
 
     @Test
@@ -439,6 +441,71 @@ class ProcessorChainAppTest {
                 assertEquals("true", dp.getAttributes().get("processed"));
             })
             .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("Short circuit mode should stop after first processor even with successful results")
+    void testShortCircuitStopsAfterFirst() {
+        AtomicInteger callCounter = new AtomicInteger(0);
+        
+        IProcessor processor1 = input -> {
+            callCounter.incrementAndGet();
+            return input.map(dp -> DataPoint.builder().timestamp(dp.getTimestamp() + 1).build());
+        };
+        
+        IProcessor processor2 = input -> {
+            callCounter.incrementAndGet();
+            return input.map(dp -> DataPoint.builder().timestamp(dp.getTimestamp() * 2).build());
+        };
+        
+        IProcessor processor3 = input -> {
+            callCounter.incrementAndGet();
+            return input;
+        };
+        
+        List<IProcessor> processors = Arrays.asList(processor1, processor2, processor3);
+        ProcessorChainApp chain = new ProcessorChainApp(processors, true);
+        
+        Flux<DataPoint> result = chain.process(Flux.just(createDataPoint(1), createDataPoint(2)));
+        
+        StepVerifier.create(result)
+            .assertNext(dp -> assertEquals(2, dp.getTimestamp()))
+            .assertNext(dp -> assertEquals(3, dp.getTimestamp()))
+            .verifyComplete();
+        
+        assertEquals(1, callCounter.get(), "Only first processor should be executed in short circuit mode");
+    }
+
+    @Test
+    @DisplayName("Normal mode should execute all processors")
+    void testNormalModeExecutesAllProcessors() {
+        AtomicInteger callCounter = new AtomicInteger(0);
+        
+        IProcessor processor1 = input -> {
+            callCounter.incrementAndGet();
+            return input.map(dp -> DataPoint.builder().timestamp(dp.getTimestamp() + 1).build());
+        };
+        
+        IProcessor processor2 = input -> {
+            callCounter.incrementAndGet();
+            return input.map(dp -> DataPoint.builder().timestamp(dp.getTimestamp() * 2).build());
+        };
+        
+        IProcessor processor3 = input -> {
+            callCounter.incrementAndGet();
+            return input;
+        };
+        
+        List<IProcessor> processors = Arrays.asList(processor1, processor2, processor3);
+        ProcessorChainApp chain = new ProcessorChainApp(processors, false);
+        
+        Flux<DataPoint> result = chain.process(Flux.just(createDataPoint(1)));
+        
+        StepVerifier.create(result)
+            .assertNext(dp -> assertEquals(4, dp.getTimestamp()))
+            .verifyComplete();
+        
+        assertEquals(3, callCounter.get(), "All processors should be executed in normal mode");
     }
 
     @Test

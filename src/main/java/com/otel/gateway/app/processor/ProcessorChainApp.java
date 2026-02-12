@@ -77,19 +77,14 @@ public class ProcessorChainApp implements IProcessor {
     public Flux<DataPoint> process(Flux<DataPoint> input) {
         Objects.requireNonNull(input, "input flux cannot be null");
         
-        Flux<DataPoint> result = input;
+        Flux<DataPoint> current = input;
         
-        if (shortCircuit) {
-            for (IProcessor processor : processors) {
-                result = result.transform(processor::process);
-            }
-        } else {
-            for (IProcessor processor : processors) {
-                result = processor.process(result);
-            }
+        for (IProcessor processor : processors) {
+            current = processor.process(current);
+            if (shortCircuit) break;
         }
         
-        return result;
+        return current;
     }
 
     /**
