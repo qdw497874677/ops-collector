@@ -3,6 +3,7 @@ package com.otel.gateway.app.service;
 import com.otel.gateway.domain.model.WindowedData;
 import com.otel.gateway.domain.model.DataPoint;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 /**
  * 窗口引擎接口
@@ -19,10 +20,13 @@ import reactor.core.publisher.Flux;
  *
  * <h2>使用示例</h2>
  * <pre>{@code
- * IWindowEngine engine = new WindowEngineImpl(config);
+ * IWindowEngine engine = serviceProvider.getWindowEngine();
  * Flux<WindowedData> windowed = engine.process(dataStream);
  * windowed.subscribe(data -> System.out.println("Window: " + data));
  * }</pre>
+ *
+ * <h2>线程安全性</h2>
+ * <p>该接口的实现是线程安全的。支持多次并发调用 process() 方法。</p>
  *
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
@@ -41,7 +45,7 @@ public interface IWindowEngine {
      *
      * <h3>行为特性</h3>
      * <ul>
-     *   <li>支持背压（backpressure）</li>
+     *   <li>支持背压（backpressure）- 具体背压策略由实现类决定</li>
      *   <li>按时间或数量触发窗口</li>
      *   <li>处理乱序数据（基于水印机制）</li>
      * </ul>
@@ -61,7 +65,7 @@ public interface IWindowEngine {
      * <h3>返回值</h3>
      * <ul>
      *   <li>返回当前水印的时间戳（毫秒）</li>
-     *   <li>如果引擎尚未启动，可能返回 0 或负数</li>
+     *   <li>如果引擎尚未启动，返回 0</li>
      * </ul>
      *
      * @return 当前水印位置的时间戳（毫秒）
@@ -87,5 +91,5 @@ public interface IWindowEngine {
      *
      * @return 完成信号，永远不会返回 null
      */
-    reactor.core.publisher.Mono<Void> close();
+    Mono<Void> close();
 }
