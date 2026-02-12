@@ -3,6 +3,7 @@ package com.otel.gateway.domain.model;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Collections;
+import java.util.Objects;
 
 /**
  * 窗口化数据
@@ -61,6 +62,21 @@ public class WindowedData {
      */
     public WindowType getType() {
         return type;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        WindowedData that = (WindowedData) o;
+        return Objects.equals(key, that.key) &&
+                Objects.equals(dataPoints, that.dataPoints) &&
+                Objects.equals(type, that.type);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(key, dataPoints, type);
     }
 
     @Override
