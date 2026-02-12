@@ -4,11 +4,11 @@ import com.otel.gateway.app.service.IProcessor;
 import com.otel.gateway.domain.model.DataPoint;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Signal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 处理器链路
@@ -91,36 +91,26 @@ public class ProcessorChainApp implements IProcessor {
     }
     
     private Flux<DataPoint> processWithShortCircuit(Flux<DataPoint> input) {
-        Flux<DataPoint> current = input;
-        
-        for (IProcessor processor : processors) {
-            Flux<DataPoint> next = processor.process(current);
-            
-            final Flux<DataPoint> previous = current;
-            final AtomicReference<Boolean> shouldStop = new AtomicReference<>(false);
-            final AtomicReference<Boolean> hasError = new AtomicReference<>(false);
-            
-            List<DataPoint> dataPoints = next
-                .collectList()
-                .doOnNext(list -> {
-                    if (list.isEmpty()) {
-                        shouldStop.set(true);
-                    }
-                })
-                .onErrorResume(e -> {
-                    hasError.set(true);
-                    return Mono.empty();
-                })
-                .block();
-            
-            if (hasError.get() || shouldStop.get()) {
-                return next;
-            }
-            
-            current = Flux.fromIterable(dataPoints);
+        return processWithShortCircuitRecursive(input, 0);
+    }
+    
+    private Flux<DataPoint> processWithShortCircuitRecursive(Flux<DataPoint> input, int index) {
+        if (index >= processors.size()) {
+            return input;
         }
         
-        return current;
+        IProcessor processor = processors.get(index);
+        return processor.process(input)
+            .collectList()
+            .flatMapMany(list -> {
+                if (list.isEmpty()) {
+                    return Flux.empty();
+                }
+                if (index + 1 >= processors.size()) {
+                    return Flux.fromIterable(list);
+                }
+                return processWithShortCircuitRecursive(Flux.fromIterable(list), index + 1);
+            });
     }
 
     /**
