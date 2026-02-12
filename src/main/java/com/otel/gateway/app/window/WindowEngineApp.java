@@ -11,7 +11,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
-import reactor.core.publisher.Sinks;
 
 import java.util.Map;
 import java.util.Set;
@@ -57,7 +56,6 @@ public class WindowEngineApp implements IWindowEngine {
     private final IWindowRepository repository;
     private final ConcurrentHashMap<WindowKey, WindowContext> windowContexts;
     private final AtomicBoolean isShutdown;
-    private final Sinks.Many<WindowedData> outputSink;
 
     /**
      * Constructs a WindowEngineApp with required dependencies.
@@ -83,7 +81,6 @@ public class WindowEngineApp implements IWindowEngine {
         this.repository = repository;
         this.windowContexts = new ConcurrentHashMap<>();
         this.isShutdown = new AtomicBoolean(false);
-        this.outputSink = Sinks.many().multicast().onBackpressureBuffer();
         
         restoreWindowStates();
         
@@ -121,8 +118,6 @@ public class WindowEngineApp implements IWindowEngine {
                 persistAllWindowStates();
                 
                 emitAndClearAllWindows();
-                
-                outputSink.tryEmitComplete();
                 
                 log.info("WindowEngineApp shutdown complete");
             }
@@ -279,7 +274,6 @@ public class WindowEngineApp implements IWindowEngine {
                 synchronized (context) {
                     if (!context.isEmpty()) {
                         WindowedData windowedData = context.emitAndReset();
-                        outputSink.tryEmitNext(windowedData);
                         log.debug("Emitted window {} during shutdown", entry.getKey());
                     }
                 }
