@@ -71,6 +71,22 @@ public class Watermark {
     }
 
     /**
+     * Updates the watermark with a specific timestamp.
+     * 
+     * <p>The watermark is calculated as: {@code timestamp - allowedLateness}.
+     * This method is primarily intended for testing purposes where deterministic
+     * timestamps are required.</p>
+     * 
+     * <p>This method is thread-safe and can be called concurrently from multiple threads.</p>
+     * 
+     * @param timestamp the timestamp to use for watermark calculation
+     */
+    public void updateWithTimestamp(long timestamp) {
+        long watermark = timestamp - allowedLateness.toMillis();
+        currentWatermark.updateAndGet(current -> Math.max(current, watermark));
+    }
+
+    /**
      * Updates the watermark to the latest time-based value.
      * 
      * <p>The watermark is calculated as: {@code currentTimeMillis - allowedLateness}.
@@ -85,8 +101,7 @@ public class Watermark {
      * in concurrent scenarios.
      */
     public void update() {
-        long watermark = System.currentTimeMillis() - allowedLateness.toMillis();
-        currentWatermark.updateAndGet(current -> Math.max(current, watermark));
+        updateWithTimestamp(System.currentTimeMillis());
     }
 
     /**

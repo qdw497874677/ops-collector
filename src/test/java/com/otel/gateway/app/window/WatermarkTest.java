@@ -262,4 +262,26 @@ class WatermarkTest {
         }
     }
 
+    @Test
+    void testUpdateWithSpecificTimestamp() {
+        Watermark testWatermark = new Watermark(Duration.ofMillis(1000));
+        assertEquals(Long.MIN_VALUE, testWatermark.getCurrent());
+
+        // Update with specific timestamp (10000ms)
+        // Expected watermark: 10000 - 1000 = 9000
+        testWatermark.updateWithTimestamp(10000L);
+        assertEquals(9000L, testWatermark.getCurrent());
+
+        // Update with later timestamp (20000ms)
+        // Expected watermark: 20000 - 1000 = 19000
+        testWatermark.updateWithTimestamp(20000L);
+        assertEquals(19000L, testWatermark.getCurrent());
+
+        // Try to update with earlier timestamp (15000ms, which gives 14000 watermark)
+        // Should be ignored since current watermark is 19000
+        testWatermark.updateWithTimestamp(15000L);
+        assertEquals(19000L, testWatermark.getCurrent(), 
+                "Watermark should not decrease with earlier timestamp");
+    }
+
 }
