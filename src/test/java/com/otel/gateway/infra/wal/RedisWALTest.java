@@ -1,65 +1,181 @@
 package com.otel.gateway.infra.wal;
 
+import io.lettuce.core.RedisClient;
+import io.lettuce.core.RedisFuture;
+import io.lettuce.core.api.StatefulRedisConnection;
+import io.lettuce.core.api.async.RedisAsyncCommands;
+import io.lettuce.core.codec.RedisCodec;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.DisplayName;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
+
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
+/**
+ * Unit tests for RedisWAL using Mockito to mock Redis connections.
+ * These tests can run without a real Redis instance.
+ */
 class RedisWALTest {
-
-    @Test
-    @DisplayName("Constructor should reject negative maxMemoryBytes")
-    void testConstructorWithNegativeMaxMemory() {
-        assertThrows(IllegalArgumentException.class, () -> {
-            new RedisWAL("localhost", 6379, "test", -1);
-        });
+    
+    @Mock
+    private RedisClient mockRedisClient;
+    
+    @Mock
+    private StatefulRedisConnection<String, byte[]> mockConnection;
+    
+    @Mock
+    private RedisAsyncCommands<String, byte[]> mockCommands;
+    
+    private RedisWAL redisWAL;
+    
+    @BeforeEach
+    void setUp() {
+        MockitoAnnotations.openMocks(this);
+        
+        // Setup mock connection - must be configured before RedisWAL is created
+        when(mockConnection.async()).thenReturn(mockCommands);
+        when(mockRedisClient.connect(any(RedisCodec.class))).thenReturn(mockConnection);
     }
-
-    @Test
-    @DisplayName("Constructor should reject zero maxMemoryBytes")
-    void testConstructorWithZeroMaxMemory() {
-        assertThrows(IllegalArgumentException.class, () -> {
-            new RedisWAL("localhost", 6379, "test", 0);
-        });
+    
+    @AfterEach
+    void tearDown() {
+        if (redisWAL != null) {
+            try {
+                redisWAL.close().get();
+            } catch (Exception e) {
+                // Ignore
+            }
+        }
     }
-
+    
     @Test
-    @DisplayName("Constructor should accept null keyPrefix and default to 'otel:wal'")
+    void testConstructorWithValidParameters() {
+        // Should not throw
+        assertDoesNotThrow(() -> {
+            redisWAL = new RedisWAL(mockRedisClient, "localhost", 6379, "test", 1024 * 1024, null);
+        });
+        
+        // Verify client was created (in constructor)
+        verify(mockRedisClient, atLeastOnce()).connect(any(RedisCodec.class));
+    }
+    
+    @Test
+    void testConstructorWithNegativeMaxMemoryBytes() {
+        Exception ex = assertThrows(IllegalArgumentException.class, () -> {
+            redisWAL = new RedisWAL(mockRedisClient, "localhost", 6379, "test", -1, null);
+        });
+        
+        assertTrue(ex.getMessage().contains("must be positive"));
+    }
+    
+    @Test
+    void testConstructorWithZeroMaxMemoryBytes() {
+        Exception ex = assertThrows(IllegalArgumentException.class, () -> {
+            redisWAL = new RedisWAL(mockRedisClient, "localhost", 6379, "test", 0, null);
+        });
+        
+        assertTrue(ex.getMessage().contains("must be positive"));
+    }
+    
+    @Test
     void testConstructorWithNullKeyPrefix() {
-        assertThrows(Exception.class, () -> {
-            RedisWAL wal = new RedisWAL("localhost", 6379, null, 1024);
-            wal.close().get();
+        // Should not throw - null keyPrefix is allowed, gets default
+        assertDoesNotThrow(() -> {
+            redisWAL = new RedisWAL(mockRedisClient, "localhost", 6379, null, 1024, null);
         });
     }
-
+    
     @Test
-    @DisplayName("Constructor should accept valid parameters")
-    void testConstructorWithValidParams() {
-        assertThrows(Exception.class, () -> {
-            RedisWAL wal = new RedisWAL("localhost", 6379, "test", 1024);
-            assertNotNull(wal);
-            wal.close().get();
-        });
+    void testClose() throws Exception {
+        redisWAL = new RedisWAL(mockRedisClient, "localhost", 6379, "test", 1024, null);
+        redisWAL.close().get();
+        
+        // Verify close was called
+        verify(mockConnection).close();
+        verify(mockRedisClient).shutdown();
     }
-
+    
     @Test
-    @DisplayName("Constructor should accept custom executor")
-    void testConstructorWithExecutor() {
-        java.util.concurrent.Executor executor = java.util.concurrent.ForkJoinPool.commonPool();
-        assertThrows(Exception.class, () -> {
-            RedisWAL wal = new RedisWAL("localhost", 6379, "test", 1024, executor);
-            assertNotNull(wal);
-            wal.close().get();
-        });
+    void testHealthCheckWithPingFailure() throws Exception {
+        RedisFuture<String> pingFuture = mockRedisFuture("FAIL");
+        when(mockCommands.ping()).thenReturn(pingFuture);
+        
+        redisWAL = new RedisWAL(mockRedisClient, "localhost", 6379, "test", 1024, null);
+        HealthStatus status = redisWAL.health().get();
+        
+        assertFalse(status.isHealthy());
+        assertTrue(status.getMessage().contains("ping failed"));
     }
-
+    
     @Test
-    @DisplayName("Constructor should accept large maxMemoryBytes")
-    void testConstructorWithLargeMaxMemory() {
-        assertThrows(Exception.class, () -> {
-            RedisWAL wal = new RedisWAL("localhost", 6379, "test", Long.MAX_VALUE);
-            assertNotNull(wal);
-            wal.close().get();
+    void testOperationAfterCloseThrowsException() throws Exception {
+        redisWAL = new RedisWAL(mockRedisClient, "localhost", 6379, "test", 1024, null);
+        redisWAL.close().get();
+        
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> {
+            redisWAL.append("test".getBytes()).get();
         });
+        
+        assertTrue(ex.getMessage().contains("closed"));
+    }
+    
+    // Helper methods
+    
+    @SuppressWarnings("unchecked")
+    private <T> RedisFuture<T> mockRedisFuture(T value) {
+        RedisFuture<T> mockFuture = mock(RedisFuture.class);
+        CompletableFuture<T> completed = CompletableFuture.completedFuture(value);
+        
+        when(mockFuture.toCompletableFuture()).thenReturn(completed);
+        
+        // Mock CompletionStage methods by delegating to CompletableFuture
+        when(mockFuture.thenApply(any())).thenAnswer(invocation -> {
+            CompletableFuture<?> result = completed.thenApply(invocation.getArgument(0));
+            return new CompletionStageWrapper<>(result);
+        });
+        
+        when(mockFuture.thenCompose(any())).thenAnswer(invocation -> {
+            CompletableFuture<?> result = completed.thenCompose(invocation.getArgument(0));
+            return new CompletionStageWrapper<>(result);
+        });
+        
+        when(mockFuture.exceptionally(any())).thenAnswer(invocation -> {
+            CompletableFuture<?> result = completed.exceptionally(invocation.getArgument(0));
+            return new CompletionStageWrapper<>(result);
+        });
+        
+        return mockFuture;
+    }
+    
+    @SuppressWarnings("unchecked")
+    private static class CompletionStageWrapper<T> extends CompletableFuture<T> implements RedisFuture<T> {
+        CompletionStageWrapper(CompletableFuture<T> future) {
+            // Copy the completion state from the source future
+            future.whenComplete((result, ex) -> {
+                if (ex != null) {
+                    this.completeExceptionally(ex);
+                } else {
+                    this.complete(result);
+                }
+            });
+        }
+        
+        @Override
+        public String getError() {
+            return null;
+        }
+        
+        @Override
+        public boolean await(long timeout, java.util.concurrent.TimeUnit unit) throws InterruptedException {
+            return true;
+        }
     }
 }

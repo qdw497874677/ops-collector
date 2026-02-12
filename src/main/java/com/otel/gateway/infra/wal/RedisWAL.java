@@ -25,7 +25,7 @@ public class RedisWAL implements IWAL {
     private final long maxMemoryBytes;
     private final Executor executor;
     
-    private RedisClient client;
+    private final RedisClient client;
     private StatefulRedisConnection<String, byte[]> connection;
     private RedisAsyncCommands<String, byte[]> commands;
     private volatile boolean closed = false;
@@ -54,9 +54,24 @@ public class RedisWAL implements IWAL {
      * @throws IllegalArgumentException if maxMemoryBytes <= 0
      */
     public RedisWAL(String host, int port, String keyPrefix, long maxMemoryBytes, Executor executor) {
+        this(createClient(host, port), host, port, keyPrefix, maxMemoryBytes, executor);
+    }
+    
+    /**
+     * Package-private constructor for testing with mock RedisClient.
+     * 
+     * @param client RedisClient (may be mocked for testing)
+     * @param host Redis server host
+     * @param port Redis server port
+     * @param keyPrefix prefix for Redis keys (null defaults to "otel:wal")
+     * @param maxMemoryBytes maximum WAL size in bytes
+     * @param executor executor for async operations
+     */
+    RedisWAL(RedisClient client, String host, int port, String keyPrefix, long maxMemoryBytes, Executor executor) {
         if (maxMemoryBytes <= 0) {
             throw new IllegalArgumentException("maxMemoryBytes must be positive");
         }
+        this.client = client;
         this.host = host;
         this.port = port;
         this.keyPrefix = keyPrefix != null ? keyPrefix : "otel:wal";
@@ -66,9 +81,12 @@ public class RedisWAL implements IWAL {
         connect();
     }
     
-    private void connect() {
+    private static RedisClient createClient(String host, int port) {
         RedisURI uri = RedisURI.create("redis://" + host + ":" + port);
-        client = RedisClient.create(uri);
+        return RedisClient.create(uri);
+    }
+    
+    private void connect() {
         connection = client.connect(new StringByteArrayCodec());
         commands = connection.async();
     }
@@ -225,7 +243,7 @@ public class RedisWAL implements IWAL {
             if (client != null) {
                 client.shutdown();
             }
-        });
+        }, executor);
     }
     
     @Override
