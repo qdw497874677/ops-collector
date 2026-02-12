@@ -9,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 
 /**
  * 内存实现的WAL（Write-Ahead Log）
@@ -96,20 +97,18 @@ public class MemoryWAL implements IWAL {
             ensureOpen();
 
             long ackSeq = position.getSequence();
-            long freed = 0;
 
-            Iterator<Map.Entry<Long, byte[]>> it = buffer.entrySet().iterator();
-            while (it.hasNext()) {
-                Map.Entry<Long, byte[]> entry = it.next();
-                if (entry.getKey() <= ackSeq) {
-                    freed += entry.getValue().length;
-                    it.remove();
+            List<Long> sequencesToRemove = buffer.entrySet().stream()
+                .filter(entry -> entry.getKey() <= ackSeq)
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toList());
+
+            sequencesToRemove.forEach(seq -> {
+                byte[] data = buffer.remove(seq);
+                if (data != null) {
+                    usedMemory.addAndGet(-data.length);
                 }
-            }
-
-            if (freed > 0) {
-                usedMemory.addAndGet(-freed);
-            }
+            });
 
             return position;
         }, executor);

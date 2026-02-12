@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -154,5 +155,37 @@ class MemoryWALTest {
 
         executor.shutdown();
         executor.awaitTermination(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void testConcurrentAck() throws Exception {
+        MemoryWAL wal = new MemoryWAL(1024);
+
+        List<Position> positions = new ArrayList<>();
+        for (int i = 0; i < 100; i++) {
+            byte[] data = ("test-" + i).getBytes();
+            positions.add(wal.append(data).get());
+        }
+
+        CountDownLatch latch = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(10);
+
+        for (Position pos : positions) {
+            executor.submit(() -> {
+                try {
+                    latch.await();
+                    wal.ack(pos).get();
+                } catch (Exception e) {
+                    fail("Concurrent ack should not throw: " + e.getMessage());
+                }
+            });
+        }
+
+        latch.countDown();
+        executor.shutdown();
+        executor.awaitTermination(5, TimeUnit.SECONDS);
+
+        HealthStatus status = wal.health().get();
+        assertTrue(status.isHealthy());
     }
 }
