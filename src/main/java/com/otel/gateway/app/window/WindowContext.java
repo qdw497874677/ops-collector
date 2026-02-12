@@ -33,7 +33,7 @@ public class WindowContext {
     private final WindowKey key;
     private final Window window;
     private final List<DataPoint> dataPoints;
-    private volatile long lastUpdate;
+    private long lastUpdate;
 
     /**
      * 构造窗口上下文
