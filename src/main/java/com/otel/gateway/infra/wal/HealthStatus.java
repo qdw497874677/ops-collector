@@ -1,0 +1,80 @@
+package com.otel.gateway.infra.wal;
+
+/**
+ * WAL健康状态
+ *
+ * <p>表示WAL的当前健康状态，包括是否健康、状态消息、已使用大小和最大容量。</p>
+ *
+ * @author OpenTelemetry Gateway Team
+ * @since 1.0.0
+ */
+public class HealthStatus {
+
+    private final boolean healthy;
+    private final String message;
+    private final long usedSize;
+    private final long maxSize;
+
+    /**
+     * 构造健康状态对象
+     *
+     * @param healthy 是否健康
+     * @param message 状态消息
+     * @param usedSize 已使用大小（字节）
+     * @param maxSize 最大容量（字节）
+     */
+    public HealthStatus(boolean healthy, String message, long usedSize, long maxSize) {
+        this.healthy = healthy;
+        this.message = message;
+        this.usedSize = usedSize;
+        this.maxSize = maxSize;
+    }
+
+    /**
+     * 检查是否健康
+     *
+     * @return true表示健康，false表示不健康
+     */
+    public boolean isHealthy() {
+        return healthy;
+    }
+
+    /**
+     * 获取状态消息
+     *
+     * @return 状态消息
+     */
+    public String getMessage() {
+        return message;
+    }
+
+    /**
+     * 获取已使用大小
+     *
+     * @return 已使用字节数
+     */
+    public long getUsedSize() {
+        return usedSize;
+    }
+
+    /**
+     * 获取最大容量
+     *
+     * @return 最大容量字节数
+     */
+    public long getMaxSize() {
+        return maxSize;
+    }
+
+    /**
+     * 获取使用率百分比
+     *
+     * @return 使用率（0-100）
+     */
+    public double getUsagePercentage() {
+        if (maxSize == 0) {
+            return 0;
+        }
+        return (usedSize * 100.0) / maxSize;
+    }
+}
