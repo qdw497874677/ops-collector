@@ -1,0 +1,73 @@
+gateway:
+  receivers:
+    otlp:
+      grpc:
+        port: 4317
+      http:
+        port: 4318
+
+  processors:
+    - type: batch
+      name: batch_processor
+      config:
+        max_wait: 5s
+        max_batch_size: 1000
+    - type: filter
+      name: env_filter
+      config:
+        expression: "attributes['env'] == 'production'"
+    - type: chain
+      name: processor_chain
+      config:
+        processors:
+          - ref: batch_processor
+          - ref: env_filter
+        short_circuit: true
+
+  window:
+    engine:
+      type: session
+      session:
+        gap: 60s
+        max_duration: 3600s
+      key_extractor: "trace_id"
+    watermark:
+      allowed_lateness: 60s
+    triggers:
+      - match:
+          attributes:
+            event_type: request
+        action: start_session
+      - match:
+          attributes:
+            event_type: response
+        action: merge_and_emit
+    timeout_action: emit_partial
+    state:
+      storage: redis
+      ttl: 7200s
+      checkpoint_interval: 30s
+
+  wal:
+    receive:
+      type: memory
+      buffer_size: 100000
+    export:
+      type: redis
+      redis:
+        host: ${REDIS_HOST}
+        port: ${REDIS_PORT}
+        key_prefix: otel:export:wal
+      max_size: 1GB
+
+  exporters:
+    - type: otlp
+      endpoint: backend:4317
+      queue:
+        size: 10000
+        consumers: 10
+      retry:
+        max_attempts: 5
+        initial_interval: 5s
+        max_interval: 30s
+        timeout: 30s
