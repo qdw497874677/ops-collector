@@ -6,8 +6,10 @@ import com.otel.gateway.domain.model.WindowKey;
 import com.otel.gateway.domain.model.WindowType;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -137,13 +139,58 @@ public class SessionWindower implements IWindower {
         }
 
         WindowKey key = new WindowKey(sessionKey);
-        SessionState state = sessions.get(sessionKey);
-
-        if (state == null) {
-            return handleNewSession(sessionKey, key, data);
-        }
-
-        return handleExistingSession(sessionKey, state, data);
+        
+        final Window[] resultWindow = new Window[1];
+        final boolean[] isNewSession = new boolean[1];
+        
+        sessions.compute(sessionKey, (k, currentState) -> {
+            if (currentState == null) {
+                isNewSession[0] = true;
+                boolean isRequest = isRequest(data);
+                boolean isResponse = isResponse(data);
+                
+                Window newWindow = createWindow(key, data);
+                SessionState.SessionStateType initialState = (isRequest || isResponse) 
+                    ? SessionState.SessionStateType.WAITING_FOR_B 
+                    : SessionState.SessionStateType.IDLE;
+                    
+                resultWindow[0] = newWindow;
+                return new SessionState(key, newWindow, initialState, data.getTimestamp(), isRequest, isResponse);
+            }
+            
+            isNewSession[0] = false;
+            Window existingWindow = currentState.window;
+            
+            synchronized (existingWindow.getDataPoints()) {
+                existingWindow.getDataPoints().add(data);
+            }
+            
+            boolean isRequest = isRequest(data);
+            boolean isResponse = isResponse(data);
+            boolean newHasRequest = currentState.hasRequest || isRequest;
+            boolean newHasResponse = currentState.hasResponse || isResponse;
+            
+            SessionState updatedState = currentState.withLastUpdate(data.getTimestamp())
+                    .withRequestResponse(newHasRequest, newHasResponse);
+            
+            if (currentState.type == SessionState.SessionStateType.IDLE) {
+                if (isRequest || isResponse) {
+                    updatedState = updatedState.withType(SessionState.SessionStateType.WAITING_FOR_B);
+                }
+            }
+            
+            if (currentState.type == SessionState.SessionStateType.WAITING_FOR_B) {
+                if (updatedState.isComplete()) {
+                    updatedState = updatedState.withType(SessionState.SessionStateType.MERGED);
+                    existingWindow.setWindowType(WindowType.SESSION_MERGED);
+                }
+            }
+            
+            resultWindow[0] = existingWindow;
+            return updatedState;
+        });
+        
+        return Collections.singleton(resultWindow[0]);
     }
 
     @Override
@@ -170,11 +217,13 @@ public class SessionWindower implements IWindower {
         WindowKey mergedKey = w1.getKey();
         long startTime = Math.min(w1.getStartTime(), w2.getStartTime());
 
-        Window merged = new Window(mergedKey, startTime, null);
-        merged.getDataPoints().addAll(w1.getDataPoints());
-        merged.getDataPoints().addAll(w2.getDataPoints());
+        List<DataPoint> mergedPoints = new ArrayList<>(
+            w1.getDataPoints().size() + w2.getDataPoints().size()
+        );
+        mergedPoints.addAll(w1.getDataPoints());
+        mergedPoints.addAll(w2.getDataPoints());
 
-        return merged;
+        return new Window(mergedKey, startTime, mergedPoints);
     }
 
     /**
@@ -201,81 +250,6 @@ public class SessionWindower implements IWindower {
         }
 
         return null;
-    }
-
-    /**
-     * Handles data point for a new session.
-     * Starts in IDLE state, transitions to WAITING_FOR_B on first data.
-     */
-    private Set<Window> handleNewSession(String sessionKey, WindowKey key, DataPoint data) {
-        boolean isRequest = isRequest(data);
-        boolean isResponse = isResponse(data);
-
-        Window newWindow = createWindow(key, data);
-        SessionState.SessionStateType initialState = (isRequest || isResponse) 
-            ? SessionState.SessionStateType.WAITING_FOR_B 
-            : SessionState.SessionStateType.IDLE;
-        
-        SessionState newState = new SessionState(
-            key,
-            newWindow,
-            initialState,
-            data.getTimestamp(),
-            isRequest,
-            isResponse
-        );
-
-        sessions.put(sessionKey, newState);
-
-        return Collections.singleton(newWindow);
-    }
-
-    /**
-     * Handles data point for an existing session.
-     * Implements A+B→C logic by tracking request/response arrival.
-     */
-    private Set<Window> handleExistingSession(String sessionKey, SessionState state, DataPoint data) {
-        final Window[] resultWindow = new Window[1];
-        
-        sessions.compute(sessionKey, (key, currentState) -> {
-            if (currentState == null) {
-                return null;
-            }
-
-            Window existingWindow = currentState.window;
-            
-            synchronized (existingWindow.getDataPoints()) {
-                existingWindow.getDataPoints().add(data);
-            }
-
-            boolean isRequest = isRequest(data);
-            boolean isResponse = isResponse(data);
-            boolean newHasRequest = currentState.hasRequest || isRequest;
-            boolean newHasResponse = currentState.hasResponse || isResponse;
-
-            SessionState updatedState = currentState.withLastUpdate(data.getTimestamp())
-                    .withRequestResponse(newHasRequest, newHasResponse);
-
-            if (currentState.type == SessionState.SessionStateType.IDLE) {
-                if (isRequest || isResponse) {
-                    updatedState = updatedState.withType(SessionState.SessionStateType.WAITING_FOR_B);
-                }
-            }
-
-            if (currentState.type == SessionState.SessionStateType.WAITING_FOR_B) {
-                if (updatedState.isComplete()) {
-                    updatedState = updatedState.withType(SessionState.SessionStateType.MERGED);
-                    existingWindow.setWindowType(WindowType.SESSION_MERGED);
-                    resultWindow[0] = existingWindow;
-                    return updatedState;
-                }
-            }
-
-            resultWindow[0] = existingWindow;
-            return updatedState;
-        });
-
-        return Collections.singleton(resultWindow[0]);
     }
 
     /**
@@ -315,7 +289,7 @@ public class SessionWindower implements IWindower {
     }
 
     /**
-     * Removes session from tracking after trigger.
+     * Removes session from tracking.
      *
      * @param sessionKey the session key to remove
      * @return the session state before removal, or null if not found
@@ -333,25 +307,30 @@ public class SessionWindower implements IWindower {
      * @return the triggered window with WindowType set, or null if session not found or not ready
      */
     public Window triggerWindow(String sessionKey, long currentWatermark) {
-        SessionState state = sessions.get(sessionKey);
-        if (state == null) {
+        final Window[] resultWindow = new Window[1];
+        
+        sessions.compute(sessionKey, (k, currentState) -> {
+            if (currentState == null) {
+                return null;
+            }
+            
+            if (!shouldTrigger(currentState.window, currentWatermark)) {
+                return currentState;
+            }
+            
+            Window windowToEmit = currentState.window;
+            
+            if (currentState.type == SessionState.SessionStateType.MERGED) {
+                windowToEmit.setWindowType(WindowType.SESSION_MERGED);
+            } else {
+                windowToEmit.setWindowType(WindowType.SESSION_PARTIAL);
+            }
+            
+            resultWindow[0] = windowToEmit;
             return null;
-        }
-
-        if (!shouldTrigger(state.window, currentWatermark)) {
-            return null;
-        }
-
-        Window windowToEmit = state.window;
-
-        if (state.type == SessionState.SessionStateType.MERGED) {
-            windowToEmit.setWindowType(WindowType.SESSION_MERGED);
-        } else {
-            windowToEmit.setWindowType(WindowType.SESSION_PARTIAL);
-        }
-
-        removeSession(sessionKey);
-        return windowToEmit;
+        });
+        
+        return resultWindow[0];
     }
 
     /**
