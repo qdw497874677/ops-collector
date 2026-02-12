@@ -18,6 +18,7 @@ public class Window {
     private final WindowKey key;
     private final long startTime;
     private final List<DataPoint> dataPoints;
+    private WindowType windowType;
 
     /**
      * 构造窗口
@@ -32,6 +33,7 @@ public class Window {
         this.dataPoints = dataPoints != null
                 ? new ArrayList<>(dataPoints)
                 : new ArrayList<>();
+        this.windowType = null;
     }
 
     /**
@@ -86,6 +88,24 @@ public class Window {
                 : dataPoints.get(dataPoints.size() - 1).getTimestamp();
     }
 
+    /**
+     * 获取窗口类型
+     *
+     * @return 窗口类型
+     */
+    public WindowType getWindowType() {
+        return windowType;
+    }
+
+    /**
+     * 设置窗口类型
+     *
+     * @param windowType 窗口类型
+     */
+    public void setWindowType(WindowType windowType) {
+        this.windowType = windowType;
+    }
+
     @Override
     public String toString() {
         return "Window{" +
@@ -93,6 +113,7 @@ public class Window {
                 ", startTime=" + startTime +
                 ", dataPoints=" + dataPoints.size() +
                 ", lastUpdate=" + getLastUpdateTime() +
+                ", windowType=" + windowType +
                 '}';
     }
 }

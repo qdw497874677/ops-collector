@@ -53,6 +53,8 @@ public class SessionWindower implements IWindower {
         private final Window window;
         private final SessionStateType type;
         private final long lastUpdateTime;
+        private final boolean hasRequest;
+        private final boolean hasResponse;
 
         enum SessionStateType {
             IDLE,
@@ -61,26 +63,41 @@ public class SessionWindower implements IWindower {
         }
 
         SessionState(WindowKey key, Window window, SessionStateType type, long lastUpdateTime) {
+            this(key, window, type, lastUpdateTime, false, false);
+        }
+
+        SessionState(WindowKey key, Window window, SessionStateType type, long lastUpdateTime,
+                     boolean hasRequest, boolean hasResponse) {
             this.key = key;
             this.window = window;
             this.type = type;
             this.lastUpdateTime = lastUpdateTime;
+            this.hasRequest = hasRequest;
+            this.hasResponse = hasResponse;
         }
 
         SessionState withWindow(Window newWindow) {
-            return new SessionState(this.key, newWindow, this.type, this.lastUpdateTime);
+            return new SessionState(this.key, newWindow, this.type, this.lastUpdateTime, this.hasRequest, this.hasResponse);
         }
 
         SessionState withType(SessionStateType newType) {
-            return new SessionState(this.key, this.window, newType, this.lastUpdateTime);
+            return new SessionState(this.key, this.window, newType, this.lastUpdateTime, this.hasRequest, this.hasResponse);
         }
 
         SessionState withLastUpdate(long newTime) {
-            return new SessionState(this.key, this.window, this.type, newTime);
+            return new SessionState(this.key, this.window, this.type, newTime, this.hasRequest, this.hasResponse);
         }
 
         SessionState withWindowAndType(Window newWindow, SessionStateType newType) {
-            return new SessionState(this.key, newWindow, newType, this.lastUpdateTime);
+            return new SessionState(this.key, newWindow, newType, this.lastUpdateTime, this.hasRequest, this.hasResponse);
+        }
+
+        SessionState withRequestResponse(boolean hasReq, boolean hasResp) {
+            return new SessionState(this.key, this.window, this.type, this.lastUpdateTime, hasReq, hasResp);
+        }
+
+        boolean isComplete() {
+            return hasRequest && hasResponse;
         }
     }
 
@@ -188,15 +205,27 @@ public class SessionWindower implements IWindower {
 
     /**
      * Handles data point for a new session.
+     * Starts in IDLE state, transitions to WAITING_FOR_B on first data.
      */
     private Set<Window> handleNewSession(String sessionKey, WindowKey key, DataPoint data) {
+        boolean isRequest = isRequest(data);
+        boolean isResponse = isResponse(data);
+
         Window newWindow = createWindow(key, data);
         SessionState newState = new SessionState(
             key,
             newWindow,
-            SessionState.SessionStateType.WAITING_FOR_B,
-            data.getTimestamp()
+            SessionState.SessionStateType.IDLE,
+            data.getTimestamp(),
+            isRequest,
+            isResponse
         );
+
+        if (isRequest || isResponse) {
+            newState = newState.withType(SessionState.SessionStateType.WAITING_FOR_B)
+                    .withRequestResponse(isRequest, isResponse);
+        }
+
         sessions.put(sessionKey, newState);
 
         return Collections.singleton(newWindow);
@@ -204,19 +233,33 @@ public class SessionWindower implements IWindower {
 
     /**
      * Handles data point for an existing session.
+     * Implements A+B→C logic by tracking request/response arrival.
      */
     private Set<Window> handleExistingSession(String sessionKey, SessionState state, DataPoint data) {
         Window existingWindow = state.window;
         existingWindow.getDataPoints().add(data);
 
-        SessionState updatedState = state.withLastUpdate(data.getTimestamp());
+        boolean isRequest = isRequest(data);
+        boolean isResponse = isResponse(data);
+        boolean newHasRequest = state.hasRequest || isRequest;
+        boolean newHasResponse = state.hasResponse || isResponse;
+
+        SessionState updatedState = state.withLastUpdate(data.getTimestamp())
+                .withRequestResponse(newHasRequest, newHasResponse);
+
+        if (state.type == SessionState.SessionStateType.IDLE) {
+            if (isRequest || isResponse) {
+                updatedState = updatedState.withType(SessionState.SessionStateType.WAITING_FOR_B);
+            }
+        }
 
         if (state.type == SessionState.SessionStateType.WAITING_FOR_B) {
-            Window mergedWindow = existingWindow;
-            updatedState = updatedState.withType(SessionState.SessionStateType.MERGED);
-            sessions.put(sessionKey, updatedState);
-
-            return Collections.singleton(mergedWindow);
+            if (updatedState.isComplete()) {
+                updatedState = updatedState.withType(SessionState.SessionStateType.MERGED);
+                existingWindow.setWindowType(WindowType.SESSION_MERGED);
+                sessions.put(sessionKey, updatedState);
+                return Collections.singleton(existingWindow);
+            }
         }
 
         sessions.put(sessionKey, updatedState);
@@ -233,12 +276,67 @@ public class SessionWindower implements IWindower {
     }
 
     /**
+     * Checks if data point represents a request event.
+     */
+    private boolean isRequest(DataPoint data) {
+        Map<String, String> attrs = data.getAttributes();
+        if (attrs == null) {
+            return false;
+        }
+        String eventType = attrs.get("type");
+        return "request".equals(eventType);
+    }
+
+    /**
+     * Checks if data point represents a response event.
+     */
+    private boolean isResponse(DataPoint data) {
+        Map<String, String> attrs = data.getAttributes();
+        if (attrs == null) {
+            return false;
+        }
+        String eventType = attrs.get("type");
+        return "response".equals(eventType);
+    }
+
+    /**
      * Removes session from tracking after trigger.
      *
      * @param sessionKey the session key to remove
+     * @return the session state before removal, or null if not found
      */
-    public void removeSession(String sessionKey) {
-        sessions.remove(sessionKey);
+    public SessionState removeSession(String sessionKey) {
+        return sessions.remove(sessionKey);
+    }
+
+    /**
+     * Triggers window for a session, setting appropriate window type.
+     * Returns the window to be emitted and removes the session.
+     *
+     * @param sessionKey the session key to trigger
+     * @param currentWatermark current watermark for timeout check
+     * @return the triggered window with WindowType set, or null if session not found or not ready
+     */
+    public Window triggerWindow(String sessionKey, long currentWatermark) {
+        SessionState state = sessions.get(sessionKey);
+        if (state == null) {
+            return null;
+        }
+
+        if (!shouldTrigger(state.window, currentWatermark)) {
+            return null;
+        }
+
+        Window windowToEmit = state.window;
+
+        if (state.type == SessionState.SessionStateType.MERGED) {
+            windowToEmit.setWindowType(WindowType.SESSION_MERGED);
+        } else {
+            windowToEmit.setWindowType(WindowType.SESSION_PARTIAL);
+        }
+
+        removeSession(sessionKey);
+        return windowToEmit;
     }
 
     /**

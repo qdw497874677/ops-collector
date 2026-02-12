@@ -425,17 +425,232 @@ class SessionWindowerTest {
     void testSessionWithDifferentTimestamps() {
         long now = System.currentTimeMillis();
         String traceId = "trace-ts";
-        
+
         DataPoint data1 = createDataPoint(now, traceId, Map.of("trace_id", traceId));
         DataPoint data2 = createDataPoint(now + 5000, traceId, Map.of("trace_id", traceId));
-        
+
         windower.assign(data1);
         Set<Window> windows2 = windower.assign(data2);
-        
+
         Window window = windows2.iterator().next();
         assertEquals(now, window.getStartTime());
         assertEquals(now + 5000, window.getLastUpdateTime());
         assertEquals(2, window.getDataPoints().size());
+    }
+
+    @Test
+    void testTriggerWindowWithMergedType() {
+        long now = System.currentTimeMillis();
+        String traceId = "trace-merged";
+        
+        DataPoint request = createDataPoint(now, traceId, 
+            Map.of("trace_id", traceId, "type", "request"));
+        DataPoint response = createDataPoint(now + 1000, traceId, 
+            Map.of("trace_id", traceId, "type", "response"));
+
+        windower.assign(request);
+        windower.assign(response);
+
+        String sessionKey = "session:" + traceId;
+        Window triggeredWindow = windower.triggerWindow(sessionKey, now + SESSION_GAP.toMillis() + 1000);
+
+        assertNotNull(triggeredWindow);
+        assertEquals(WindowType.SESSION_MERGED, triggeredWindow.getWindowType());
+        assertEquals(2, triggeredWindow.getDataPoints().size());
+    }
+
+    @Test
+    void testTriggerWindowWithPartialType() {
+        long now = System.currentTimeMillis();
+        String traceId = "trace-partial";
+        
+        DataPoint request = createDataPoint(now, traceId, 
+            Map.of("trace_id", traceId, "type", "request"));
+
+        windower.assign(request);
+
+        String sessionKey = "session:" + traceId;
+        Window triggeredWindow = windower.triggerWindow(sessionKey, now + SESSION_GAP.toMillis() + 1000);
+
+        assertNotNull(triggeredWindow);
+        assertEquals(WindowType.SESSION_PARTIAL, triggeredWindow.getWindowType());
+        assertEquals(1, triggeredWindow.getDataPoints().size());
+    }
+
+    @Test
+    void testTriggerWindowNotReady() {
+        long now = System.currentTimeMillis();
+        String traceId = "trace-notready";
+        
+        DataPoint request = createDataPoint(now, traceId, 
+            Map.of("trace_id", traceId, "type", "request"));
+
+        windower.assign(request);
+
+        String sessionKey = "session:" + traceId;
+        Window triggeredWindow = windower.triggerWindow(sessionKey, now + 1000);
+
+        assertNull(triggeredWindow);
+        assertTrue(windower.hasSession(sessionKey));
+    }
+
+    @Test
+    void testStateTransitionIdleToWaitingToMerged() {
+        long now = System.currentTimeMillis();
+        String traceId = "trace-state-full";
+        
+        DataPoint request = createDataPoint(now, traceId, 
+            Map.of("trace_id", traceId, "type", "request"));
+        Set<Window> requestWindows = windower.assign(request);
+        
+        assertEquals(1, requestWindows.size());
+        assertTrue(windower.hasSession("session:" + traceId));
+
+        DataPoint response = createDataPoint(now + 1000, traceId, 
+            Map.of("trace_id", traceId, "type", "response"));
+        Set<Window> responseWindows = windower.assign(response);
+
+        assertEquals(1, responseWindows.size());
+        Window window = responseWindows.iterator().next();
+        assertEquals(2, window.getDataPoints().size());
+        assertEquals(WindowType.SESSION_MERGED, window.getWindowType());
+    }
+
+    @Test
+    void testRemoveSessionReturnsState() {
+        long now = System.currentTimeMillis();
+        String traceId = "trace-removestate";
+        
+        DataPoint request = createDataPoint(now, traceId, 
+            Map.of("trace_id", traceId, "type", "request"));
+        windower.assign(request);
+
+        String sessionKey = "session:" + traceId;
+        assertTrue(windower.hasSession(sessionKey));
+
+        var removedState = windower.removeSession(sessionKey);
+        
+        assertNotNull(removedState);
+        assertFalse(windower.hasSession(sessionKey));
+    }
+
+    @Test
+    void testRequestThenResponseSequence() {
+        long now = System.currentTimeMillis();
+        String traceId = "trace-req-resp";
+        
+        DataPoint request = createDataPoint(now, traceId, 
+            Map.of("trace_id", traceId, "type", "request"));
+        Set<Window> windows1 = windower.assign(request);
+        
+        assertEquals(1, windows1.size());
+        Window window1 = windows1.iterator().next();
+        assertEquals(1, window1.getDataPoints().size());
+        assertNull(window1.getWindowType());
+
+        DataPoint response = createDataPoint(now + 1000, traceId, 
+            Map.of("trace_id", traceId, "type", "response"));
+        Set<Window> windows2 = windower.assign(response);
+        
+        assertEquals(1, windows2.size());
+        Window window2 = windows2.iterator().next();
+        assertEquals(2, window2.getDataPoints().size());
+        assertEquals(WindowType.SESSION_MERGED, window2.getWindowType());
+    }
+
+    @Test
+    void testResponseThenRequestSequence() {
+        long now = System.currentTimeMillis();
+        String traceId = "trace-resp-req";
+        
+        DataPoint response = createDataPoint(now, traceId, 
+            Map.of("trace_id", traceId, "type", "response"));
+        Set<Window> windows1 = windower.assign(response);
+        
+        assertEquals(1, windows1.size());
+
+        DataPoint request = createDataPoint(now + 1000, traceId, 
+            Map.of("trace_id", traceId, "type", "request"));
+        Set<Window> windows2 = windower.assign(request);
+        
+        assertEquals(1, windows2.size());
+        Window window2 = windows2.iterator().next();
+        assertEquals(2, window2.getDataPoints().size());
+        assertEquals(WindowType.SESSION_MERGED, window2.getWindowType());
+    }
+
+    @Test
+    void testOnlyRequestPartialWindow() {
+        long now = System.currentTimeMillis();
+        String traceId = "trace-req-only";
+        
+        DataPoint request = createDataPoint(now, traceId, 
+            Map.of("trace_id", traceId, "type", "request"));
+        Set<Window> windows = windower.assign(request);
+        
+        assertEquals(1, windows.size());
+
+        String sessionKey = "session:" + traceId;
+        Window triggeredWindow = windower.triggerWindow(sessionKey, now + SESSION_GAP.toMillis() + 1000);
+
+        assertNotNull(triggeredWindow);
+        assertEquals(WindowType.SESSION_PARTIAL, triggeredWindow.getWindowType());
+        assertEquals(1, triggeredWindow.getDataPoints().size());
+        assertFalse(windower.hasSession(sessionKey));
+    }
+
+    @Test
+    void testOnlyResponsePartialWindow() {
+        long now = System.currentTimeMillis();
+        String traceId = "trace-resp-only";
+        
+        DataPoint response = createDataPoint(now, traceId, 
+            Map.of("trace_id", traceId, "type", "response"));
+        Set<Window> windows = windower.assign(response);
+        
+        assertEquals(1, windows.size());
+
+        String sessionKey = "session:" + traceId;
+        Window triggeredWindow = windower.triggerWindow(sessionKey, now + SESSION_GAP.toMillis() + 1000);
+
+        assertNotNull(triggeredWindow);
+        assertEquals(WindowType.SESSION_PARTIAL, triggeredWindow.getWindowType());
+        assertEquals(1, triggeredWindow.getDataPoints().size());
+        assertFalse(windower.hasSession(sessionKey));
+    }
+
+    @Test
+    void testMultipleRequestsThenResponse() {
+        long now = System.currentTimeMillis();
+        String traceId = "trace-multi-req";
+        
+        DataPoint request1 = createDataPoint(now, traceId, 
+            Map.of("trace_id", traceId, "type", "request"));
+        DataPoint request2 = createDataPoint(now + 1000, traceId, 
+            Map.of("trace_id", traceId, "type", "request"));
+        DataPoint response = createDataPoint(now + 2000, traceId, 
+            Map.of("trace_id", traceId, "type", "response"));
+
+        windower.assign(request1);
+        windower.assign(request2);
+        Set<Window> windows3 = windower.assign(response);
+        
+        assertEquals(1, windows3.size());
+        Window window = windows3.iterator().next();
+        assertEquals(3, window.getDataPoints().size());
+        assertEquals(WindowType.SESSION_MERGED, window.getWindowType());
+    }
+
+    @Test
+    void testRemoveSessionReturnsNullForNonExistent() {
+        var removedState = windower.removeSession("session:nonexistent");
+        assertNull(removedState);
+    }
+
+    @Test
+    void testTriggerWindowReturnsNullForNonExistent() {
+        Window triggeredWindow = windower.triggerWindow("session:nonexistent", System.currentTimeMillis());
+        assertNull(triggeredWindow);
     }
 
     private DataPoint createDataPoint(long timestamp, String traceData, Map<String, String> attributes) {
