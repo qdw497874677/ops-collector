@@ -212,19 +212,18 @@ public class SessionWindower implements IWindower {
         boolean isResponse = isResponse(data);
 
         Window newWindow = createWindow(key, data);
+        SessionState.SessionStateType initialState = (isRequest || isResponse) 
+            ? SessionState.SessionStateType.WAITING_FOR_B 
+            : SessionState.SessionStateType.IDLE;
+        
         SessionState newState = new SessionState(
             key,
             newWindow,
-            SessionState.SessionStateType.IDLE,
+            initialState,
             data.getTimestamp(),
             isRequest,
             isResponse
         );
-
-        if (isRequest || isResponse) {
-            newState = newState.withType(SessionState.SessionStateType.WAITING_FOR_B)
-                    .withRequestResponse(isRequest, isResponse);
-        }
 
         sessions.put(sessionKey, newState);
 
@@ -236,42 +235,58 @@ public class SessionWindower implements IWindower {
      * Implements A+B→C logic by tracking request/response arrival.
      */
     private Set<Window> handleExistingSession(String sessionKey, SessionState state, DataPoint data) {
-        Window existingWindow = state.window;
-        existingWindow.getDataPoints().add(data);
-
-        boolean isRequest = isRequest(data);
-        boolean isResponse = isResponse(data);
-        boolean newHasRequest = state.hasRequest || isRequest;
-        boolean newHasResponse = state.hasResponse || isResponse;
-
-        SessionState updatedState = state.withLastUpdate(data.getTimestamp())
-                .withRequestResponse(newHasRequest, newHasResponse);
-
-        if (state.type == SessionState.SessionStateType.IDLE) {
-            if (isRequest || isResponse) {
-                updatedState = updatedState.withType(SessionState.SessionStateType.WAITING_FOR_B);
+        final Window[] resultWindow = new Window[1];
+        
+        sessions.compute(sessionKey, (key, currentState) -> {
+            if (currentState == null) {
+                return null;
             }
-        }
 
-        if (state.type == SessionState.SessionStateType.WAITING_FOR_B) {
-            if (updatedState.isComplete()) {
-                updatedState = updatedState.withType(SessionState.SessionStateType.MERGED);
-                existingWindow.setWindowType(WindowType.SESSION_MERGED);
-                sessions.put(sessionKey, updatedState);
-                return Collections.singleton(existingWindow);
+            Window existingWindow = currentState.window;
+            
+            synchronized (existingWindow.getDataPoints()) {
+                existingWindow.getDataPoints().add(data);
             }
-        }
 
-        sessions.put(sessionKey, updatedState);
-        return Collections.singleton(existingWindow);
+            boolean isRequest = isRequest(data);
+            boolean isResponse = isResponse(data);
+            boolean newHasRequest = currentState.hasRequest || isRequest;
+            boolean newHasResponse = currentState.hasResponse || isResponse;
+
+            SessionState updatedState = currentState.withLastUpdate(data.getTimestamp())
+                    .withRequestResponse(newHasRequest, newHasResponse);
+
+            if (currentState.type == SessionState.SessionStateType.IDLE) {
+                if (isRequest || isResponse) {
+                    updatedState = updatedState.withType(SessionState.SessionStateType.WAITING_FOR_B);
+                }
+            }
+
+            if (currentState.type == SessionState.SessionStateType.WAITING_FOR_B) {
+                if (updatedState.isComplete()) {
+                    updatedState = updatedState.withType(SessionState.SessionStateType.MERGED);
+                    existingWindow.setWindowType(WindowType.SESSION_MERGED);
+                    resultWindow[0] = existingWindow;
+                    return updatedState;
+                }
+            }
+
+            resultWindow[0] = existingWindow;
+            return updatedState;
+        });
+
+        return Collections.singleton(resultWindow[0]);
     }
 
     /**
      * Creates a new window for a data point.
+     * Thread-safe: synchronizes data point addition.
      */
     private Window createWindow(WindowKey key, DataPoint data) {
         Window window = new Window(key, data.getTimestamp(), null);
-        window.getDataPoints().add(data);
+        synchronized (window.getDataPoints()) {
+            window.getDataPoints().add(data);
+        }
         return window;
     }
 

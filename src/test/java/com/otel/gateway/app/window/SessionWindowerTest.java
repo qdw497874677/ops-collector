@@ -653,6 +653,79 @@ class SessionWindowerTest {
         assertNull(triggeredWindow);
     }
 
+    @Test
+    void testConcurrentAssignmentsToSameSession() throws InterruptedException {
+        long now = System.currentTimeMillis();
+        String traceId = "trace-concurrent";
+        int threadCount = 10;
+        int dataPointsPerThread = 100;
+        
+        Thread[] threads = new Thread[threadCount];
+        
+        for (int i = 0; i < threadCount; i++) {
+            final int threadId = i;
+            threads[i] = new Thread(() -> {
+                for (int j = 0; j < dataPointsPerThread; j++) {
+                    long timestamp = now + threadId * 1000 + j * 10;
+                    DataPoint data = createDataPoint(timestamp, traceId, 
+                        Map.of("trace_id", traceId, "thread", String.valueOf(threadId), "seq", String.valueOf(j)));
+                    windower.assign(data);
+                }
+            });
+            threads[i].start();
+        }
+        
+        for (Thread thread : threads) {
+            thread.join();
+        }
+        
+        assertEquals(1, windower.getActiveSessionCount());
+        
+        String sessionKey = "session:" + traceId;
+        Window triggeredWindow = windower.triggerWindow(sessionKey, now + SESSION_GAP.toMillis() + 10000);
+        
+        assertNotNull(triggeredWindow);
+        assertEquals(threadCount * dataPointsPerThread, triggeredWindow.getDataPoints().size());
+    }
+
+    @Test
+    void testConcurrentAssignmentsRequestResponse() throws InterruptedException {
+        long now = System.currentTimeMillis();
+        String traceId = "trace-concurrent-rr";
+        int pairCount = 50;
+        
+        Thread requestThread = new Thread(() -> {
+            for (int i = 0; i < pairCount; i++) {
+                long timestamp = now + i * 100;
+                DataPoint request = createDataPoint(timestamp, traceId, 
+                    Map.of("trace_id", traceId, "type", "request", "seq", "req-" + i));
+                windower.assign(request);
+            }
+        });
+        
+        Thread responseThread = new Thread(() -> {
+            for (int i = 0; i < pairCount; i++) {
+                long timestamp = now + i * 100 + 50;
+                DataPoint response = createDataPoint(timestamp, traceId, 
+                    Map.of("trace_id", traceId, "type", "response", "seq", "resp-" + i));
+                windower.assign(response);
+            }
+        });
+        
+        requestThread.start();
+        responseThread.start();
+        requestThread.join();
+        responseThread.join();
+        
+        assertEquals(1, windower.getActiveSessionCount());
+        
+        String sessionKey = "session:" + traceId;
+        Window triggeredWindow = windower.triggerWindow(sessionKey, now + SESSION_GAP.toMillis() + 10000);
+        
+        assertNotNull(triggeredWindow);
+        assertEquals(pairCount * 2, triggeredWindow.getDataPoints().size());
+    }
+
     private DataPoint createDataPoint(long timestamp, String traceData, Map<String, String> attributes) {
         return DataPoint.builder()
             .timestamp(timestamp)
