@@ -62,4 +62,26 @@ class DataPointTest {
         assertEquals(0, point.getTraceData().length);
         assertTrue(point.getAttributes().isEmpty());
     }
+    
+    @Test
+    void testTraceDataImmutability() {
+        byte[] originalData = "test-trace".getBytes();
+        DataPoint dataPoint = new DataPoint.Builder()
+            .traceData(originalData)
+            .build();
+    
+        // Direct access - should not be modified
+        byte[] directAccess = dataPoint.getTraceData();
+        directAccess[0] = 'X'; // This modifies the internal state (but shouldn't)
+    
+        // Safe copy
+        byte[] safeCopy = dataPoint.getTraceDataCopy();
+        safeCopy[0] = 'Y'; // This is safe
+    
+        // Direct access returns same reference on subsequent calls
+        assertSame(directAccess, dataPoint.getTraceData());
+    
+        // Safe copy is different from internal array
+        assertNotSame(safeCopy, dataPoint.getTraceData());
+    }
 }

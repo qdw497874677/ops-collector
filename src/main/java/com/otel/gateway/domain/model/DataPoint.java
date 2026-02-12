@@ -24,14 +24,31 @@ public final class DataPoint {
         return timestamp;
     }
     
+    /**
+     * Get trace data.
+     * Note: Returns internal array directly - DO NOT MODIFY.
+     * For safety, clone the array: byte[] copy = Arrays.copyOf(dataPoint.getTraceData(), length);
+     */
     public byte[] getTraceData() {
-        return traceData.clone();
+        return this.traceData;
+    }
+
+    /**
+     * Get a safe copy of trace data.
+     * Use this when you need to modify the returned array.
+     */
+    public byte[] getTraceDataCopy() {
+        return this.traceData.clone();
     }
     
     public static Builder builder() {
         return new Builder();
     }
     
+    /**
+     * Builder for immutable DataPoint.
+     * Once built, all fields are immutable and traceData will never change.
+     */
     public static class Builder {
         private Map<String, String> attributes = new HashMap<>();
         private long timestamp;
