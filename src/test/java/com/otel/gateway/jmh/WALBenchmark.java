@@ -2,11 +2,16 @@ package com.otel.gateway.jmh;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.protobuf.ByteString;
 import com.otel.gateway.domain.model.DataPoint;
 import com.otel.gateway.infra.wal.IWAL;
 import com.otel.gateway.infra.wal.MemoryWAL;
 import com.otel.gateway.infra.wal.Position;
 import com.otel.gateway.infra.wal.Record;
+import io.opentelemetry.proto.common.v1.KeyValue;
+import io.opentelemetry.proto.trace.v1.Span;
+import io.opentelemetry.proto.trace.v1.ResourceSpans;
+import io.opentelemetry.proto.trace.v1.ScopeSpans;
 import org.openjdk.jmh.annotations.*;
 import org.openjdk.jmh.infra.Blackhole;
 
@@ -23,7 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 @OutputTimeUnit(TimeUnit.SECONDS)
 @Warmup(iterations = 2, time = 500, timeUnit = TimeUnit.MILLISECONDS)
 @Measurement(iterations = 3, time = 1, timeUnit = TimeUnit.SECONDS)
-@Fork(value = 1, jvmArgsAppend = {"-Xmx512m"})
+@Fork(value = 0)
 @State(Scope.Thread)
 public class WALBenchmark {
 
@@ -103,6 +108,24 @@ public class WALBenchmark {
     @Benchmark
     public void benchmarkBinarySerializationLarge(Blackhole bh) {
         byte[] bytes = serializeDataPoint(largeDataPoint);
+        bh.consume(bytes);
+    }
+
+    @Benchmark
+    public void benchmarkProtobufSerializationSmall(Blackhole bh) {
+        byte[] bytes = serializeDataPointToProtobuf(smallDataPoint);
+        bh.consume(bytes);
+    }
+
+    @Benchmark
+    public void benchmarkProtobufSerializationMedium(Blackhole bh) {
+        byte[] bytes = serializeDataPointToProtobuf(mediumDataPoint);
+        bh.consume(bytes);
+    }
+
+    @Benchmark
+    public void benchmarkProtobufSerializationLarge(Blackhole bh) {
+        byte[] bytes = serializeDataPointToProtobuf(largeDataPoint);
         bh.consume(bytes);
     }
 
@@ -198,6 +221,31 @@ public class WALBenchmark {
         baos.writeBytes(traceData);
         
         return baos.toByteArray();
+    }
+
+    private byte[] serializeDataPointToProtobuf(DataPoint dataPoint) {
+        Span.Builder spanBuilder = Span.newBuilder()
+                .setTraceId(ByteString.copyFrom(new byte[16]))
+                .setSpanId(ByteString.copyFrom(new byte[8]))
+                .setStartTimeUnixNano(dataPoint.getTimestamp() * 1_000_000);
+        
+        for (Map.Entry<String, String> entry : dataPoint.getAttributes().entrySet()) {
+            spanBuilder.addAttributes(KeyValue.newBuilder()
+                    .setKey(entry.getKey())
+                    .setValue(io.opentelemetry.proto.common.v1.AnyValue.newBuilder()
+                            .setStringValue(entry.getValue()))
+                    .build());
+        }
+        
+        Span span = spanBuilder.build();
+        
+        ResourceSpans resourceSpans = ResourceSpans.newBuilder()
+                .addScopeSpans(ScopeSpans.newBuilder()
+                        .addSpans(span)
+                        .build())
+                .build();
+        
+        return resourceSpans.toByteArray();
     }
 
     public static void main(String[] args) throws Exception {
