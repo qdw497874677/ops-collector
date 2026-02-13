@@ -1,9 +1,11 @@
 package com.otel.gateway.app.processor;
 
 import com.otel.gateway.app.service.IProcessor;
+import com.otel.gateway.config.GatewayProperties;
 import com.otel.gateway.domain.model.DataPoint;
 import reactor.core.publisher.Flux;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -41,6 +43,40 @@ public class BatchProcessorApp implements IProcessor {
     private final int maxBatchSize;
 
     /**
+     * 构造批处理处理器（通过配置）
+     * 
+     * @param config 处理器配置
+     * @throws IllegalArgumentException 如果 config 为 null
+     */
+    public BatchProcessorApp(GatewayProperties.ProcessorConfig config) {
+        if (config == null) {
+            throw new IllegalArgumentException("config cannot be null");
+        }
+        if (config.getConfig() == null) {
+            throw new IllegalArgumentException("config config cannot be null");
+        }
+        
+        Map<String, Object> configMap = config.getConfig();
+        
+        int maxWaitSeconds = configMap.containsKey("max_wait") 
+            ? Integer.parseInt(configMap.get("max_wait").toString())
+            : 5;
+        
+        this.maxBatchSize = configMap.containsKey("max_batch_size") 
+            ? Integer.parseInt(configMap.get("max_batch_size").toString())
+            : 1000;
+        
+        this.maxWait = Duration.ofSeconds(maxWaitSeconds);
+        
+        if (maxBatchSize <= 0) {
+            throw new IllegalArgumentException("maxBatchSize must be positive");
+        }
+        if (maxWait.isNegative() || maxWait.isZero()) {
+            throw new IllegalArgumentException("maxWait must be positive");
+        }
+    }
+
+    /**
      * 构造批处理处理器
      * 
      * @param maxWait 最大等待时间，超时后即使未达到批次大小也会触发处理
@@ -61,6 +97,22 @@ public class BatchProcessorApp implements IProcessor {
             throw new IllegalArgumentException("maxWait must be positive");
         }
         this.maxBatchSize = maxBatchSize;
+    }
+
+    /**
+     * 获取处理器配置
+     * 
+     * @return 处理器配置
+     */
+    public GatewayProperties.ProcessorConfig getConfig() {
+        GatewayProperties.ProcessorConfig config = new GatewayProperties.ProcessorConfig();
+        config.setName("batch");
+        config.setType("batch");
+        config.setConfig(Map.of(
+            "max_wait", maxWait.getSeconds(),
+            "max_batch_size", maxBatchSize
+        ));
+        return config;
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.otel.gateway.app.processor;
 
+import com.otel.gateway.config.GatewayProperties;
 import com.otel.gateway.domain.model.DataPoint;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DisplayName;
@@ -9,7 +10,9 @@ import reactor.test.StepVerifier;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -64,6 +67,138 @@ class BatchProcessorAppTest {
         assertThrows(IllegalArgumentException.class, () -> {
             new BatchProcessorApp(Duration.ofMillis(100), -1);
         });
+    }
+
+    @Test
+    @DisplayName("Constructor with ProcessorConfig should use default values when config is empty")
+    void testConstructorWithProcessorConfigDefaults() {
+        GatewayProperties.ProcessorConfig config = new GatewayProperties.ProcessorConfig();
+        config.setType("batch");
+        config.setName("batch");
+        config.setConfig(new HashMap<>());
+        
+        BatchProcessorApp processor = new BatchProcessorApp(config);
+        
+        assertNotNull(processor);
+        assertEquals("batch", processor.getConfig().getType());
+        assertEquals("batch", processor.getConfig().getName());
+    }
+
+    @Test
+    @DisplayName("Constructor with ProcessorConfig should use provided max_wait and max_batch_size")
+    void testConstructorWithProcessorConfigCustomValues() {
+        GatewayProperties.ProcessorConfig config = new GatewayProperties.ProcessorConfig();
+        config.setType("batch");
+        config.setName("batch");
+        Map<String, Object> configMap = new HashMap<>();
+        configMap.put("max_wait", 10);
+        configMap.put("max_batch_size", 500);
+        config.setConfig(configMap);
+        
+        BatchProcessorApp processor = new BatchProcessorApp(config);
+        
+        assertNotNull(processor);
+        assertEquals(500, processor.getConfig().getConfig().get("max_batch_size"));
+        assertEquals(10L, processor.getConfig().getConfig().get("max_wait"));
+    }
+
+    @Test
+    @DisplayName("Constructor with ProcessorConfig should throw IllegalArgumentException for null config")
+    void testConstructorWithNullProcessorConfig() {
+        assertThrows(IllegalArgumentException.class, () -> {
+            new BatchProcessorApp(null);
+        });
+    }
+
+    @Test
+    @DisplayName("Constructor with ProcessorConfig should throw IllegalArgumentException for zero max_batch_size")
+    void testConstructorWithProcessorConfigZeroBatchSize() {
+        GatewayProperties.ProcessorConfig config = new GatewayProperties.ProcessorConfig();
+        config.setType("batch");
+        config.setName("batch");
+        Map<String, Object> configMap = new HashMap<>();
+        configMap.put("max_wait", 5);
+        configMap.put("max_batch_size", 0);
+        config.setConfig(configMap);
+        
+        assertThrows(IllegalArgumentException.class, () -> {
+            new BatchProcessorApp(config);
+        });
+    }
+
+    @Test
+    @DisplayName("Constructor with ProcessorConfig should throw IllegalArgumentException for negative max_batch_size")
+    void testConstructorWithProcessorConfigNegativeBatchSize() {
+        GatewayProperties.ProcessorConfig config = new GatewayProperties.ProcessorConfig();
+        config.setType("batch");
+        config.setName("batch");
+        Map<String, Object> configMap = new HashMap<>();
+        configMap.put("max_wait", 5);
+        configMap.put("max_batch_size", -1);
+        config.setConfig(configMap);
+        
+        assertThrows(IllegalArgumentException.class, () -> {
+            new BatchProcessorApp(config);
+        });
+    }
+
+    @Test
+    @DisplayName("Constructor with ProcessorConfig should throw IllegalArgumentException for zero max_wait")
+    void testConstructorWithProcessorConfigZeroMaxWait() {
+        GatewayProperties.ProcessorConfig config = new GatewayProperties.ProcessorConfig();
+        config.setType("batch");
+        config.setName("batch");
+        Map<String, Object> configMap = new HashMap<>();
+        configMap.put("max_wait", 0);
+        configMap.put("max_batch_size", 100);
+        config.setConfig(configMap);
+        
+        assertThrows(IllegalArgumentException.class, () -> {
+            new BatchProcessorApp(config);
+        });
+    }
+
+    @Test
+    @DisplayName("Constructor with ProcessorConfig should throw IllegalArgumentException for negative max_wait")
+    void testConstructorWithProcessorConfigNegativeMaxWait() {
+        GatewayProperties.ProcessorConfig config = new GatewayProperties.ProcessorConfig();
+        config.setType("batch");
+        config.setName("batch");
+        Map<String, Object> configMap = new HashMap<>();
+        configMap.put("max_wait", -1);
+        configMap.put("max_batch_size", 100);
+        config.setConfig(configMap);
+        
+        assertThrows(IllegalArgumentException.class, () -> {
+            new BatchProcessorApp(config);
+        });
+    }
+
+    @Test
+    @DisplayName("Process with ProcessorConfig should work correctly")
+    void testProcessWithProcessorConfig() {
+        GatewayProperties.ProcessorConfig config = new GatewayProperties.ProcessorConfig();
+        config.setType("batch");
+        config.setName("batch");
+        Map<String, Object> configMap = new HashMap<>();
+        configMap.put("max_wait", 1);
+        configMap.put("max_batch_size", 3);
+        config.setConfig(configMap);
+        
+        BatchProcessorApp processor = new BatchProcessorApp(config);
+        
+        List<DataPoint> dataPoints = List.of(
+            createDataPoint(1),
+            createDataPoint(2),
+            createDataPoint(3),
+            createDataPoint(4)
+        );
+        
+        Flux<DataPoint> result = processor.process(Flux.fromIterable(dataPoints));
+        
+        StepVerifier.create(result)
+            .expectNextCount(4)
+            .verifyComplete();
     }
 
     @Test
