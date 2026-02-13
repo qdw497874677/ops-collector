@@ -7,22 +7,27 @@ gateway:
         port: 4318
 
   processors:
+    # Batch processor: Accumulates data points before processing
     - type: batch
       name: batch_processor
       config:
-        max_wait: 5s
-        max_batch_size: 1000
+        max_wait: 5s            # Maximum wait time before flushing
+        max_batch_size: 1000    # Maximum batch size
+    
+    # Filter processor: Filters data based on expression
     - type: filter
       name: env_filter
       config:
         expression: "attributes['env'] == 'production'"
+    
+    # Processor chain: Chains multiple processors in sequence
     - type: chain
       name: processor_chain
       config:
         processors:
           - ref: batch_processor
           - ref: env_filter
-        short_circuit: true
+        short_circuit: true     # Stop chain if processor returns false
 
   window:
     engine:
