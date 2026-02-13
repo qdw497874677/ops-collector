@@ -2,30 +2,27 @@ package com.otel.gateway.app.exporter;
 
 import java.util.Objects;
 
+/**
+ * OTLP gRPC Exporter配置
+ * <p>
+ * COLA: 配置对象，使用Builder模式确保不可变性和线程安全
+ * </p>
+ */
 public class OTLPGrpcExporterConfig {
     private final String host;
     private final int port;
     private final int timeout;
     private final String unit;
 
-    public OTLPGrpcExporterConfig(String host, int port, int timeout, String unit) {
-        if (host == null || host.isEmpty()) {
-            throw new IllegalArgumentException("host cannot be null or empty");
-        }
-        if (port <= 0 || port > 65535) {
-            throw new IllegalArgumentException("port must be between 1 and 65535");
-        }
-        if (timeout <= 0) {
-            throw new IllegalArgumentException("timeout must be positive");
-        }
-        if (unit == null || unit.isEmpty()) {
-            throw new IllegalArgumentException("unit cannot be null or empty");
-        }
-        
-        this.host = host;
-        this.port = port;
-        this.timeout = timeout;
-        this.unit = unit;
+    private OTLPGrpcExporterConfig(Builder builder) {
+        this.host = builder.host;
+        this.port = builder.port;
+        this.timeout = builder.timeout;
+        this.unit = builder.unit;
+    }
+
+    public static Builder builder() {
+        return new Builder();
     }
 
     public String getHost() {
@@ -68,5 +65,51 @@ public class OTLPGrpcExporterConfig {
                 ", timeout=" + timeout +
                 ", unit='" + unit + '\'' +
                 '}';
+    }
+
+    /**
+     * Builder for OTLPGrpcExporterConfig
+     */
+    public static class Builder {
+        private String host = "localhost";
+        private int port = 4317;
+        private int timeout = 30;
+        private String unit = "SECONDS";
+
+        public Builder host(String host) {
+            this.host = host;
+            return this;
+        }
+
+        public Builder port(int port) {
+            this.port = port;
+            return this;
+        }
+
+        public Builder timeout(int timeout) {
+            this.timeout = timeout;
+            return this;
+        }
+
+        public Builder unit(String unit) {
+            this.unit = unit;
+            return this;
+        }
+
+        public OTLPGrpcExporterConfig build() {
+            if (host == null || host.isEmpty()) {
+                throw new IllegalArgumentException("host cannot be null or empty");
+            }
+            if (port <= 0 || port > 65535) {
+                throw new IllegalArgumentException("port must be between 1 and 65535");
+            }
+            if (timeout <= 0) {
+                throw new IllegalArgumentException("timeout must be positive");
+            }
+            if (unit == null || unit.isEmpty()) {
+                throw new IllegalArgumentException("unit cannot be null or empty");
+            }
+            return new OTLPGrpcExporterConfig(this);
+        }
     }
 }
