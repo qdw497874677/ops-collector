@@ -1,5 +1,6 @@
 package com.otel.gateway.app.window;
 
+import com.otel.gateway.app.service.IExporter;
 import com.otel.gateway.domain.model.DataPoint;
 import com.otel.gateway.domain.model.Window;
 import com.otel.gateway.domain.model.WindowKey;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.time.Duration;
@@ -40,6 +42,9 @@ class WindowEngineAppTest {
     @Mock
     private IWindowRepository mockRepository;
     
+    @Mock
+    private IExporter mockExporter;
+    
     private WindowEngineApp engine;
     private static final Duration SESSION_GAP = Duration.ofSeconds(60);
     private static final Duration ALLOWED_LATENESS = Duration.ofSeconds(5);
@@ -48,31 +53,34 @@ class WindowEngineAppTest {
     void setUp() {
         lenient().when(mockWatermark.getCurrent()).thenReturn(0L);
         lenient().when(mockWatermark.isLate(anyLong())).thenReturn(false);
+        lenient().when(mockExporter.export(any())).thenReturn(Mono.just(true));
+        lenient().when(mockExporter.getName()).thenReturn("test-exporter");
         
-        engine = new WindowEngineApp(mockWindower, mockWatermark, mockRepository);
+        engine = new WindowEngineApp(mockWindower, mockWatermark, mockRepository, null);
     }
 
     @Test
     void testConstructorWithValidParameters() {
-        assertDoesNotThrow(() -> new WindowEngineApp(mockWindower, mockWatermark, mockRepository));
+        assertDoesNotThrow(() -> new WindowEngineApp(mockWindower, mockWatermark, mockRepository, null));
+        assertDoesNotThrow(() -> new WindowEngineApp(mockWindower, mockWatermark, mockRepository, mockExporter));
     }
 
     @Test
     void testConstructorRejectsNullWindower() {
         assertThrows(IllegalArgumentException.class, 
-            () -> new WindowEngineApp(null, mockWatermark, mockRepository));
+            () -> new WindowEngineApp(null, mockWatermark, mockRepository, null));
     }
 
     @Test
     void testConstructorRejectsNullWatermark() {
         assertThrows(IllegalArgumentException.class, 
-            () -> new WindowEngineApp(mockWindower, null, mockRepository));
+            () -> new WindowEngineApp(mockWindower, null, mockRepository, null));
     }
 
     @Test
     void testConstructorRejectsNullRepository() {
         assertThrows(IllegalArgumentException.class, 
-            () -> new WindowEngineApp(mockWindower, mockWatermark, null));
+            () -> new WindowEngineApp(mockWindower, mockWatermark, null, null));
     }
 
     @Test
@@ -162,7 +170,7 @@ class WindowEngineAppTest {
         });
         when(mockWindower.shouldTrigger(any(Window.class), anyLong())).thenReturn(false);
         
-        engine = new WindowEngineApp(mockWindower, mockWatermark, mockRepository);
+        engine = new WindowEngineApp(mockWindower, mockWatermark, mockRepository, null);
         
         StepVerifier.create(engine.process(Flux.just(newData)))
             .verifyComplete();
@@ -219,6 +227,56 @@ class WindowEngineAppTest {
             .verifyComplete();
         
         assertEquals(0, engine.getActiveWindowCount());
+    }
+
+    @Test
+    void testProcessWithExporterCallsExport() {
+        long now = System.currentTimeMillis();
+        DataPoint data = createDataPoint(now, "trace-export", Map.of("trace_id", "trace-export"));
+        WindowKey key = new WindowKey("session:trace-export");
+        Window window = new Window(key, now, null);
+        window.getDataPoints().add(data);
+        
+        when(mockExporter.getName()).thenReturn("test-exporter");
+        when(mockExporter.export(any())).thenReturn(Mono.just(true));
+        when(mockWatermark.getCurrent()).thenReturn(now + SESSION_GAP.toMillis() + 1000);
+        when(mockWindower.assign(data)).thenReturn(Set.of(window));
+        when(mockWindower.shouldTrigger(eq(window), anyLong())).thenReturn(true);
+        
+        WindowEngineApp engineWithExporter = new WindowEngineApp(mockWindower, mockWatermark, mockRepository, mockExporter);
+        
+        StepVerifier.create(engineWithExporter.process(Flux.just(data)))
+            .assertNext(windowedData -> {
+                assertEquals(key, windowedData.getKey());
+                assertEquals(1, windowedData.getDataPoints().size());
+            })
+            .verifyComplete();
+        
+        verify(mockExporter).export(any(WindowedData.class));
+        verify(mockRepository).delete(eq(key));
+    }
+
+    @Test
+    void testProcessWithoutExporterSkipsExport() {
+        long now = System.currentTimeMillis();
+        DataPoint data = createDataPoint(now, "trace-no-export", Map.of("trace_id", "trace-no-export"));
+        WindowKey key = new WindowKey("session:trace-no-export");
+        Window window = new Window(key, now, null);
+        window.getDataPoints().add(data);
+        
+        when(mockWatermark.getCurrent()).thenReturn(now + SESSION_GAP.toMillis() + 1000);
+        when(mockWindower.assign(data)).thenReturn(Set.of(window));
+        when(mockWindower.shouldTrigger(eq(window), anyLong())).thenReturn(true);
+        
+        StepVerifier.create(engine.process(Flux.just(data)))
+            .assertNext(windowedData -> {
+                assertEquals(key, windowedData.getKey());
+                assertEquals(1, windowedData.getDataPoints().size());
+            })
+            .verifyComplete();
+        
+        verify(mockExporter, never()).export(any());
+        verify(mockRepository).delete(eq(key));
     }
 
     private DataPoint createDataPoint(long timestamp, String traceData, Map<String, String> attributes) {

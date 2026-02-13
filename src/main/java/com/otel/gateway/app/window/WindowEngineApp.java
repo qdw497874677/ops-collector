@@ -1,5 +1,6 @@
 package com.otel.gateway.app.window;
 
+import com.otel.gateway.app.service.IExporter;
 import com.otel.gateway.app.service.IWindowEngine;
 import com.otel.gateway.domain.model.DataPoint;
 import com.otel.gateway.domain.model.Window;
@@ -54,6 +55,7 @@ public class WindowEngineApp implements IWindowEngine {
     private final IWindower windower;
     private final Watermark watermark;
     private final IWindowRepository repository;
+    private final IExporter exporter;
     private final ConcurrentHashMap<WindowKey, WindowContext> windowContexts;
     private final AtomicBoolean isShutdown;
 
@@ -63,9 +65,10 @@ public class WindowEngineApp implements IWindowEngine {
      * @param windower the window assignment strategy
      * @param watermark the watermark for late data handling
      * @param repository the repository for state persistence
-     * @throws IllegalArgumentException if any parameter is null
+     * @param exporter the exporter for exporting windowed data (optional, can be null)
+     * @throws IllegalArgumentException if any required parameter is null
      */
-    public WindowEngineApp(IWindower windower, Watermark watermark, IWindowRepository repository) {
+    public WindowEngineApp(IWindower windower, Watermark watermark, IWindowRepository repository, IExporter exporter) {
         if (windower == null) {
             throw new IllegalArgumentException("windower cannot be null");
         }
@@ -79,12 +82,14 @@ public class WindowEngineApp implements IWindowEngine {
         this.windower = windower;
         this.watermark = watermark;
         this.repository = repository;
+        this.exporter = exporter;
         this.windowContexts = new ConcurrentHashMap<>();
         this.isShutdown = new AtomicBoolean(false);
         
         restoreWindowStates();
         
-        log.info("WindowEngineApp initialized with {} restored window contexts", windowContexts.size());
+        log.info("WindowEngineApp initialized with {} restored window contexts, exporter: {}", 
+            windowContexts.size(), exporter != null ? exporter.getName() : "none");
     }
 
     @Override
@@ -236,6 +241,22 @@ public class WindowEngineApp implements IWindowEngine {
                 
                 return windowedData;
             }
+        })
+        .flatMap(windowedData -> {
+            if (exporter != null) {
+                return exporter.export(windowedData)
+                    .doOnSuccess(success -> {
+                        if (success) {
+                            log.debug("Successfully exported window {} using {}", key, exporter.getName());
+                        } else {
+                            log.warn("Failed to export window {} using {}", key, exporter.getName());
+                        }
+                    })
+                    .doOnError(e -> log.error("Error exporting window {}", key, e))
+                    .thenReturn(windowedData)
+                    .onErrorResume(e -> Mono.just(windowedData));
+            }
+            return Mono.just(windowedData);
         })
         .doOnNext(wd -> windowContexts.remove(key))
         .flux()
