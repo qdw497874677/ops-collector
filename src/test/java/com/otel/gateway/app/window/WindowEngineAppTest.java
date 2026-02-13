@@ -45,6 +45,9 @@ class WindowEngineAppTest {
     @Mock
     private IExporter mockExporter;
     
+    @Mock
+    private com.otel.gateway.app.service.IProcessor mockProcessor;
+    
     private WindowEngineApp engine;
     private static final Duration SESSION_GAP = Duration.ofSeconds(60);
     private static final Duration ALLOWED_LATENESS = Duration.ofSeconds(5);
@@ -56,31 +59,32 @@ class WindowEngineAppTest {
         lenient().when(mockExporter.export(any())).thenReturn(Mono.just(true));
         lenient().when(mockExporter.getName()).thenReturn("test-exporter");
         
-        engine = new WindowEngineApp(mockWindower, mockWatermark, mockRepository, null);
+        engine = new WindowEngineApp(mockWindower, mockWatermark, mockRepository, null, null);
     }
 
     @Test
     void testConstructorWithValidParameters() {
-        assertDoesNotThrow(() -> new WindowEngineApp(mockWindower, mockWatermark, mockRepository, null));
-        assertDoesNotThrow(() -> new WindowEngineApp(mockWindower, mockWatermark, mockRepository, mockExporter));
+        assertDoesNotThrow(() -> new WindowEngineApp(mockWindower, mockWatermark, mockRepository, null, null));
+        assertDoesNotThrow(() -> new WindowEngineApp(mockWindower, mockWatermark, mockRepository, mockExporter, null));
+        assertDoesNotThrow(() -> new WindowEngineApp(mockWindower, mockWatermark, mockRepository, mockExporter, mockProcessor));
     }
 
     @Test
     void testConstructorRejectsNullWindower() {
         assertThrows(IllegalArgumentException.class, 
-            () -> new WindowEngineApp(null, mockWatermark, mockRepository, null));
+            () -> new WindowEngineApp(null, mockWatermark, mockRepository, null, null));
     }
 
     @Test
     void testConstructorRejectsNullWatermark() {
         assertThrows(IllegalArgumentException.class, 
-            () -> new WindowEngineApp(mockWindower, null, mockRepository, null));
+            () -> new WindowEngineApp(mockWindower, null, mockRepository, null, null));
     }
 
     @Test
     void testConstructorRejectsNullRepository() {
         assertThrows(IllegalArgumentException.class, 
-            () -> new WindowEngineApp(mockWindower, mockWatermark, null, null));
+            () -> new WindowEngineApp(mockWindower, mockWatermark, null, null, null));
     }
 
     @Test
@@ -170,7 +174,7 @@ class WindowEngineAppTest {
         });
         when(mockWindower.shouldTrigger(any(Window.class), anyLong())).thenReturn(false);
         
-        engine = new WindowEngineApp(mockWindower, mockWatermark, mockRepository, null);
+        engine = new WindowEngineApp(mockWindower, mockWatermark, mockRepository, null, null);
         
         StepVerifier.create(engine.process(Flux.just(newData)))
             .verifyComplete();
@@ -243,7 +247,7 @@ class WindowEngineAppTest {
         when(mockWindower.assign(data)).thenReturn(Set.of(window));
         when(mockWindower.shouldTrigger(eq(window), anyLong())).thenReturn(true);
         
-        WindowEngineApp engineWithExporter = new WindowEngineApp(mockWindower, mockWatermark, mockRepository, mockExporter);
+        WindowEngineApp engineWithExporter = new WindowEngineApp(mockWindower, mockWatermark, mockRepository, mockExporter, null);
         
         StepVerifier.create(engineWithExporter.process(Flux.just(data)))
             .assertNext(windowedData -> {

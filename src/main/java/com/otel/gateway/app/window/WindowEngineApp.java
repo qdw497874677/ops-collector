@@ -1,6 +1,7 @@
 package com.otel.gateway.app.window;
 
 import com.otel.gateway.app.service.IExporter;
+import com.otel.gateway.app.service.IProcessor;
 import com.otel.gateway.app.service.IWindowEngine;
 import com.otel.gateway.domain.model.DataPoint;
 import com.otel.gateway.domain.model.Window;
@@ -56,6 +57,7 @@ public class WindowEngineApp implements IWindowEngine {
     private final Watermark watermark;
     private final IWindowRepository repository;
     private final IExporter exporter;
+    private final IProcessor processor;
     private final ConcurrentHashMap<WindowKey, WindowContext> windowContexts;
     private final AtomicBoolean isShutdown;
 
@@ -66,9 +68,10 @@ public class WindowEngineApp implements IWindowEngine {
      * @param watermark the watermark for late data handling
      * @param repository the repository for state persistence
      * @param exporter the exporter for exporting windowed data (optional, can be null)
+     * @param processor the processor for data preprocessing (optional, can be null)
      * @throws IllegalArgumentException if any required parameter is null
      */
-    public WindowEngineApp(IWindower windower, Watermark watermark, IWindowRepository repository, IExporter exporter) {
+    public WindowEngineApp(IWindower windower, Watermark watermark, IWindowRepository repository, IExporter exporter, IProcessor processor) {
         if (windower == null) {
             throw new IllegalArgumentException("windower cannot be null");
         }
@@ -83,13 +86,15 @@ public class WindowEngineApp implements IWindowEngine {
         this.watermark = watermark;
         this.repository = repository;
         this.exporter = exporter;
+        this.processor = processor;
         this.windowContexts = new ConcurrentHashMap<>();
         this.isShutdown = new AtomicBoolean(false);
         
         restoreWindowStates();
         
-        log.info("WindowEngineApp initialized with {} restored window contexts, exporter: {}", 
-            windowContexts.size(), exporter != null ? exporter.getName() : "none");
+        log.info("WindowEngineApp initialized with {} restored window contexts, exporter: {}, processor: {}", 
+            windowContexts.size(), exporter != null ? exporter.getName() : "none", 
+            processor != null ? processor.getClass().getSimpleName() : "none");
     }
 
     @Override
@@ -102,7 +107,9 @@ public class WindowEngineApp implements IWindowEngine {
             return Flux.error(new IllegalStateException("Engine is shutdown"));
         }
         
-        return stream
+        Flux<DataPoint> processedStream = processor != null ? processor.process(stream) : stream;
+        
+        return processedStream
             .doOnNext(this::updateWatermark)
             .flatMap(this::processDataPoint)
             .doOnComplete(() -> log.debug("Stream processing completed"))

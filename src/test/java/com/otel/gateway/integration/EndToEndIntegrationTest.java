@@ -44,7 +44,7 @@ class EndToEndIntegrationTest {
         windower = new TestWindower();
         Watermark watermark = new Watermark(Duration.ofSeconds(5));
 
-        windowEngine = new WindowEngineApp(windower, watermark, windowRepository, null);
+        windowEngine = new WindowEngineApp(windower, watermark, windowRepository, null, null);
         adapter = new HttpReceiverAdapter(testPort, windowEngine);
         httpClient = HttpClient.newHttpClient();
 
