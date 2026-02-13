@@ -61,13 +61,6 @@ gateway:
       max_size: 1GB
 
   exporters:
-    - type: otlp
-      endpoint: backend:4317
-      queue:
-        size: 10000
-        consumers: 10
-      retry:
-        max_attempts: 5
-        initial_interval: 5s
-        max_interval: 30s
-        timeout: 30s
+    - type: otlp-grpc
+      endpoint: localhost:4317
+      timeout: 30s
