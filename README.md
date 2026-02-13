@@ -144,6 +144,66 @@ java -jar target/gateway-1.0.0.jar server config/application.yaml
 mvn exec:java -Dexec.mainClass="com.otel.gateway.GatewayMain"
 ```
 
+---
+
+## Configuration
+
+The gateway uses Spring Boot for configuration management.
+
+### Application Configuration
+
+Configuration is loaded from `src/main/resources/application.yaml`:
+
+```yaml
+gateway:
+  receivers:
+    otlp:
+      grpc:
+        port: 4317
+      http:
+        port: 4318
+  
+  window:
+    engine:
+      type: session
+      session:
+        gap: 60s
+        max_duration: 3600s
+      watermark:
+        allowed_lateness: 60s
+  
+  wal:
+    receive:
+      type: memory
+      buffer_size: 100000
+```
+
+### Running with Configuration
+
+```bash
+# Build
+mvn clean package
+
+# Run with default configuration
+java -jar target/gateway-1.0.0.jar
+
+# Run with custom configuration
+java -jar target/gateway-1.0.0.jar --spring.config.location=/path/to/config/
+```
+
+### Configuration Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| gateway.receivers.otlp.grpc.port | int | 4317 | OTLP gRPC port |
+| gateway.receivers.otlp.http.port | int | 4318 | OTLP HTTP port |
+| gateway.window.engine.session.gap | Duration | 60s | Session gap |
+| gateway.window.engine.session.max_duration | Duration | 3600s | Max session duration |
+| gateway.wal.receive.type | String | memory | WAL type (memory/redis) |
+| gateway.wal.receive.buffer_size | int | 100000 | WAL buffer size |
+
+---
+
 ### 发送测试数据
 
 **HTTP OTLP**:
@@ -396,6 +456,10 @@ src/main/java/com/otel/gateway/
 │       ├── Watermark.java
 │       ├── WindowContext.java
 │       └── WindowEngineApp.java
+├── config/            # Configuration层 - Spring Boot配置
+│   ├── GatewayProperties.java
+│   ├── WindowAutoConfiguration.java
+│   └── WalAutoConfiguration.java
 ├── domain/            # Domain层 - 领域模型
 │   ├── model/
 │   │   ├── DataPoint.java
@@ -416,6 +480,20 @@ src/main/java/com/otel/gateway/
         ├── RedisWAL.java
         └── WALFactory.java
 ```
+
+### Adding New Configuration
+
+1. Add property to `GatewayProperties.java`
+2. Update `application.yaml` with default value
+3. Use `@ConfigurationProperties` binding
+4. Test configuration loading with unit tests
+
+### Auto-Configuration
+
+The gateway uses Spring Boot auto-configuration:
+- `WindowAutoConfiguration`: Creates window engine beans
+- `WalAutoConfiguration`: Creates WAL beans
+- Add new `@Configuration` classes for additional components
 
 ### 编码规范
 
