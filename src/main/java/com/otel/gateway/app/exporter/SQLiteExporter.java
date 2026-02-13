@@ -40,6 +40,11 @@ public class SQLiteExporter implements IExporter {
     }
 
     @Override
+    public String getName() {
+        return "sqlite";
+    }
+
+    @Override
     public Mono<Boolean> export(WindowedData windowed) {
         if (windowed == null) {
             return Mono.just(false);

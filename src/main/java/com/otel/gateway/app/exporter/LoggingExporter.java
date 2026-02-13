@@ -10,10 +10,15 @@ public class LoggingExporter implements IExporter {
     private static final Logger log = LoggerFactory.getLogger(LoggingExporter.class);
     
     @Override
+    public String getName() {
+        return "logging";
+    }
+    
+    @Override
     public Mono<Boolean> export(WindowedData data) {
-        log.info("LoggingExporter: Window={}, Type={}, Points={}", 
+        log.info("Exporter: {} - Window: {}, Points: {}", 
+            getName(),
             data.getKey(), 
-            data.getType(),
             data.getDataPoints().size());
         data.getDataPoints().forEach(point -> {
             log.debug("  - Attributes: {}, Timestamp: {}", 

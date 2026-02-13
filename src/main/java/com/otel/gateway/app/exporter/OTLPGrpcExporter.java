@@ -17,6 +17,11 @@ public class OTLPGrpcExporter implements IExporter {
     }
 
     @Override
+    public String getName() {
+        return "otlp-grpc";
+    }
+
+    @Override
     public Mono<Boolean> export(WindowedData windowed) {
         return Mono.just(true);
     }

@@ -24,6 +24,12 @@ import reactor.core.publisher.Mono;
  */
 public interface IExporter {
     /**
+     * 获取导出器名称
+     * @return 导出器名称（如 "logging", "sqlite"）
+     */
+    String getName();
+    
+    /**
      * 导出窗口化数据
      * @param windowed 窗口化数据
      * @return 导出成功
