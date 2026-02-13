@@ -44,6 +44,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class SessionWindower implements IWindower {
 
     private final Duration sessionGap;
+    private final Duration maxDuration;
     private final ConcurrentHashMap<String, SessionState> sessions;
     private final Watermark watermark;
 
@@ -107,16 +108,21 @@ public class SessionWindower implements IWindower {
      * Constructs a SessionWindower with specified session gap duration.
      *
      * @param sessionGap the maximum gap between events in a session
+     * @param maxDuration the maximum duration a session can be active
      * @param watermark the watermark for late data handling
      */
-    public SessionWindower(Duration sessionGap, Watermark watermark) {
+    public SessionWindower(Duration sessionGap, Duration maxDuration, Watermark watermark) {
         if (sessionGap == null || sessionGap.isNegative() || sessionGap.isZero()) {
             throw new IllegalArgumentException("sessionGap must be positive");
+        }
+        if (maxDuration == null || maxDuration.isNegative() || maxDuration.isZero()) {
+            throw new IllegalArgumentException("maxDuration must be positive");
         }
         if (watermark == null) {
             throw new IllegalArgumentException("watermark cannot be null");
         }
         this.sessionGap = sessionGap;
+        this.maxDuration = maxDuration;
         this.watermark = watermark;
         this.sessions = new ConcurrentHashMap<>();
     }
@@ -202,7 +208,13 @@ public class SessionWindower implements IWindower {
         long lastUpdate = window.getLastUpdateTime();
         long timeSinceLastUpdate = currentWatermark - lastUpdate;
 
-        return timeSinceLastUpdate >= sessionGap.toMillis();
+        boolean gapExpired = timeSinceLastUpdate >= sessionGap.toMillis();
+        
+        long startTime = window.getStartTime();
+        long windowDuration = currentWatermark - startTime;
+        boolean maxDurationExceeded = windowDuration >= maxDuration.toMillis();
+
+        return gapExpired || maxDurationExceeded;
     }
 
     @Override
@@ -349,6 +361,15 @@ public class SessionWindower implements IWindower {
      */
     public Duration getSessionGap() {
         return sessionGap;
+    }
+
+    /**
+     * Gets the maximum session duration.
+     *
+     * @return max session duration
+     */
+    public Duration getMaxDuration() {
+        return maxDuration;
     }
 
     /**

@@ -21,39 +21,57 @@ class SessionWindowerTest {
     private SessionWindower windower;
     private Watermark watermark;
     private static final Duration SESSION_GAP = Duration.ofSeconds(60);
+    private static final Duration MAX_DURATION = Duration.ofSeconds(3600);
     private static final Duration ALLOWED_LATENESS = Duration.ofSeconds(5);
 
     @BeforeEach
     void setUp() {
         watermark = new Watermark(ALLOWED_LATENESS);
-        windower = new SessionWindower(SESSION_GAP, watermark);
+        windower = new SessionWindower(SESSION_GAP, MAX_DURATION, watermark);
     }
 
     @Test
     void testConstructorWithValidParameters() {
-        assertDoesNotThrow(() -> new SessionWindower(SESSION_GAP, watermark));
+        assertDoesNotThrow(() -> new SessionWindower(SESSION_GAP, MAX_DURATION, watermark));
     }
 
     @Test
     void testConstructorRejectsNullSessionGap() {
-        assertThrows(IllegalArgumentException.class, () -> new SessionWindower(null, watermark));
+        assertThrows(IllegalArgumentException.class, () -> new SessionWindower(null, MAX_DURATION, watermark));
+    }
+
+    @Test
+    void testConstructorRejectsNullMaxDuration() {
+        assertThrows(IllegalArgumentException.class, () -> new SessionWindower(SESSION_GAP, null, watermark));
     }
 
     @Test
     void testConstructorRejectsNullWatermark() {
-        assertThrows(IllegalArgumentException.class, () -> new SessionWindower(SESSION_GAP, null));
+        assertThrows(IllegalArgumentException.class, () -> new SessionWindower(SESSION_GAP, MAX_DURATION, null));
     }
 
     @Test
     void testConstructorRejectsNegativeSessionGap() {
         assertThrows(IllegalArgumentException.class, 
-            () -> new SessionWindower(Duration.ofSeconds(-1), watermark));
+            () -> new SessionWindower(Duration.ofSeconds(-1), MAX_DURATION, watermark));
     }
 
     @Test
     void testConstructorRejectsZeroSessionGap() {
         assertThrows(IllegalArgumentException.class, 
-            () -> new SessionWindower(Duration.ZERO, watermark));
+            () -> new SessionWindower(Duration.ZERO, MAX_DURATION, watermark));
+    }
+
+    @Test
+    void testConstructorRejectsNegativeMaxDuration() {
+        assertThrows(IllegalArgumentException.class,
+            () -> new SessionWindower(SESSION_GAP, Duration.ofSeconds(-1), watermark));
+    }
+
+    @Test
+    void testConstructorRejectsZeroMaxDuration() {
+        assertThrows(IllegalArgumentException.class,
+            () -> new SessionWindower(SESSION_GAP, Duration.ZERO, watermark));
     }
 
     @Test
@@ -115,6 +133,11 @@ class SessionWindowerTest {
     }
 
     @Test
+    void testGetMaxDuration() {
+        assertEquals(MAX_DURATION, windower.getMaxDuration());
+    }
+
+    @Test
     void testShouldTriggerWithNullWindow() {
         assertFalse(windower.shouldTrigger(null, System.currentTimeMillis()));
     }
@@ -139,6 +162,19 @@ class SessionWindowerTest {
         Window window = windows.iterator().next();
 
         assertFalse(windower.shouldTrigger(window, now));
+    }
+
+    @Test
+    void testShouldTriggerWhenMaxDurationExceeded() {
+        long now = System.currentTimeMillis();
+        DataPoint data = createDataPoint(now, "trace-max-duration", 
+            Map.of("trace_id", "trace-max-duration"));
+        Set<Window> windows = windower.assign(data);
+        Window window = windows.iterator().next();
+
+        long triggerTime = now + MAX_DURATION.toMillis() + 1000;
+        assertTrue(windower.shouldTrigger(window, triggerTime),
+            "Window should trigger when max duration is exceeded");
     }
 
     @Test

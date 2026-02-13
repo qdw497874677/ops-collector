@@ -29,7 +29,8 @@ public class WindowAutoConfiguration {
     public IWindower sessionWindower(Watermark watermark) {
         var sessionConfig = properties.getWindow().getEngine().getSession();
         var gap = sessionConfig.getGap();
+        var maxDuration = sessionConfig.getMaxDuration();
         
-        return new SessionWindower(gap, watermark);
+        return new SessionWindower(gap, maxDuration, watermark);
     }
 }
