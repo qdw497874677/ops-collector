@@ -30,11 +30,10 @@ class ExporterAutoConfigurationIntegrationTest {
     
     @Test
     void testDefaultExporter() {
-        // Verify default exporter (when not configured)
-        if (exporter != null) {
-            // When exporters not configured, should have no exporter
-            assertNull(exporter, "IExporter bean should not be created when no exporters configured");
-        }
+        // Verify default exporter from application.yaml
+        // application.yaml configures an otlp-grpc exporter by default
+        assertNotNull(exporter, "IExporter bean should be created from default configuration");
+        assertEquals("otlp-grpc", exporter.getName());
     }
     
     @Nested

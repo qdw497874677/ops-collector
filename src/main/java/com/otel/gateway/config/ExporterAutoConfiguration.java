@@ -8,8 +8,10 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import java.util.HashMap;
-import java.util.Map;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 
 @Configuration
 @EnableConfigurationProperties(GatewayProperties.class)
@@ -22,21 +24,16 @@ public class ExporterAutoConfiguration {
     }
 
     @Bean
-    @ConditionalOnMissingBean(name = "exporters")
-    public Map<String, IExporter> exporters() {
-        Map<String, IExporter> exporterMap = new HashMap<>();
-        
-        if (properties.getExporters() != null) {
-            for (GatewayProperties.ExporterConfig exporterConfig : properties.getExporters()) {
-                IExporter exporter = createExporter(exporterConfig);
-                if (exporter != null) {
-                    String name = exporterConfig.getName() != null ? exporterConfig.getName() : exporter.getName();
-                    exporterMap.put(name, exporter);
-                }
-            }
+    @ConditionalOnMissingBean
+    public IExporter exporter() {
+        if (properties.getExporters() == null || properties.getExporters().isEmpty()) {
+            return null;
         }
         
-        return exporterMap;
+        GatewayProperties.ExporterConfig config = properties.getExporters().get(0);
+        IExporter exporter = createExporter(config);
+        
+        return exporter;
     }
 
     private IExporter createExporter(GatewayProperties.ExporterConfig config) {
