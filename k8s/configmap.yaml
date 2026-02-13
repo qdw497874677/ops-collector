@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-gateway-config
+data:
+  application.yaml: |
+    gateway:
+      receivers:
+        otlp:
+          grpc:
+            port: 4317
+          http:
+            port: 4318
+      
+      window:
+        engine:
+          type: session
+          session:
+            gap: 60s
+            max_duration: 3600s
+          key_extractor: "trace_id"
+        watermark:
+          allowed_lateness: 60s
+      
+      wal:
+        receive:
+          type: memory
+          buffer_size: 100000
+        max_size: 1GB

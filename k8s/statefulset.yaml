@@ -11,6 +11,7 @@ spec:
     type: RollingUpdate
     rollingUpdate:
       partition: 0
+  serviceName: "otel-gateway"
   selector:
     matchLabels:
       app: otel-gateway
@@ -22,25 +23,24 @@ spec:
       containers:
       - name: otel-gateway
         image: otel-gateway:1.0.0
+        imagePullPolicy: IfNotPresent
         ports:
-        - containerPort: 4317
-          name: grpc
+        - name: grpc
+          containerPort: 4317
           protocol: TCP
-        - containerPort: 4318
-          name: http
+        - name: http
+          containerPort: 4318
           protocol: TCP
-        - containerPort: 13133
-          name: health
+        - name: health
+          containerPort: 13133
           protocol: TCP
         env:
         - name: JAVA_OPTS
           value: "-XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Xms1g -Xmx4g"
         - name: WAL_TYPE
-          value: redis
-        - name: REDIS_HOST
-          value: redis-service
-        - name: REDIS_PORT
-          value: "6379"
+          value: memory
+        - name: GATEWAY_CONFIG
+          value: "/app/config/application.yaml"
         resources:
           requests:
             memory: "2Gi"
@@ -49,6 +49,8 @@ spec:
             memory: "4Gi"
             cpu: "2000m"
         volumeMounts:
+        - name: config-volume
+          mountPath: /app/config
         - name: wal-storage
           mountPath: /var/otel/wal
         livenessProbe:
@@ -66,11 +68,16 @@ spec:
           initialDelaySeconds: 5
           periodSeconds: 10
           timeoutSeconds: 3
+          failureThreshold: 3
+      volumes:
+      - name: config-volume
+        configMap:
+          name: otel-gateway-config
   volumeClaimTemplates:
   - metadata:
       name: wal-storage
     spec:
-      accessModes: ["ReadWriteMany"]
+      accessModes: ["ReadWriteOnce"]
       resources:
         requests:
           storage: 50Gi
