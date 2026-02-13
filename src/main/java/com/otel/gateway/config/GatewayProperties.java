@@ -128,6 +128,9 @@ public class GatewayProperties {
         private String name;
         private Map<String, Object> config;
         
+        private String endpoint;
+        private String timeout;
+        
         public String getType() { return type; }
         public void setType(String type) { this.type = type; }
         
@@ -136,5 +139,11 @@ public class GatewayProperties {
         
         public Map<String, Object> getConfig() { return config; }
         public void setConfig(Map<String, Object> config) { this.config = config; }
+        
+        public String getEndpoint() { return endpoint; }
+        public void setEndpoint(String endpoint) { this.endpoint = endpoint; }
+        
+        public String getTimeout() { return timeout; }
+        public void setTimeout(String timeout) { this.timeout = timeout; }
     }
 }

@@ -47,20 +47,20 @@ public class ExporterAutoConfiguration {
 
         switch (type.toLowerCase()) {
             case "otlp-grpc":
-                return createOTLPGrpcExporter(config.getConfig());
+                return createOTLPGrpcExporter(config);
             default:
                 return null;
         }
     }
 
-    private IExporter createOTLPGrpcExporter(Map<String, Object> config) {
-        OTLPGrpcExporterConfig exporterConfig = createConfig(config);
-        return new OTLPGrpcExporter(exporterConfig);
+    private IExporter createOTLPGrpcExporter(GatewayProperties.ExporterConfig exporterConfig) {
+        OTLPGrpcExporterConfig config = createConfig(exporterConfig);
+        return new OTLPGrpcExporter(config);
     }
 
-    private OTLPGrpcExporterConfig createConfig(Map<String, Object> config) {
-        String endpoint = (String) config.getOrDefault("endpoint", "localhost:4317");
-        String timeoutStr = (String) config.getOrDefault("timeout", "30s");
+    private OTLPGrpcExporterConfig createConfig(GatewayProperties.ExporterConfig exporterConfig) {
+        String endpoint = exporterConfig.getEndpoint() != null ? exporterConfig.getEndpoint() : "localhost:4317";
+        String timeoutStr = exporterConfig.getTimeout() != null ? exporterConfig.getTimeout() : "30s";
 
         try {
             if (endpoint == null || endpoint.isEmpty()) {
