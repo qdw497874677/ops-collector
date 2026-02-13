@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Min;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @ConfigurationProperties(prefix = "gateway")
 @Validated
@@ -124,10 +125,16 @@ public class GatewayProperties {
     
     public static class ExporterConfig {
         private String type;
-        private String endpoint;
+        private String name;
+        private Map<String, Object> config;
+        
         public String getType() { return type; }
         public void setType(String type) { this.type = type; }
-        public String getEndpoint() { return endpoint; }
-        public void setEndpoint(String endpoint) { this.endpoint = endpoint; }
+        
+        public String getName() { return name; }
+        public void setName(String name) { this.name = name; }
+        
+        public Map<String, Object> getConfig() { return config; }
+        public void setConfig(Map<String, Object> config) { this.config = config; }
     }
 }
