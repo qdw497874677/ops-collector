@@ -278,6 +278,54 @@ gateway:
 
 ---
 
+### Processor Configuration
+
+处理器支持通过 `application.yaml` 配置自动创建。
+
+**Configuration Example:**
+
+```yaml
+gateway:
+  processors:
+    - type: batch              # 批处理器
+      name: BatchProcessor
+      config:
+        max_wait: 5s
+        max_batch_size: 1000
+    
+    - type: filter              # 过滤器
+      name: EnvFilter
+      config:
+        expression: "attributes['env'] == 'production'"
+    
+    - type: chain               # 处理器链
+      name: ProcessorChain
+      config:
+        processors:
+          - ref: batch_processor
+          - ref: env_filter
+        short_circuit: true
+```
+
+**Supported Processor Types:**
+
+| Type | Description | Configuration |
+|-------|-------------|-------------|
+| batch | 批处理器 | max_wait, max_batch_size |
+| filter | 过滤器 | expression |
+| attribute-filter | 属性过滤器 | expression |
+| chain | 处理器链 | processors, short_circuit |
+
+**Usage:**
+
+处理器通过 Spring Boot 自动配置，无需修改代码：
+```bash
+# 修改 application.yaml
+# git commit
+```
+
+---
+
 ### 发送测试数据
 
 **HTTP OTLP**:
