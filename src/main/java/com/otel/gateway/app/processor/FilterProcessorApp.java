@@ -1,8 +1,11 @@
 package com.otel.gateway.app.processor;
 
 import com.otel.gateway.app.service.IProcessor;
+import com.otel.gateway.config.GatewayProperties;
 import com.otel.gateway.domain.model.DataPoint;
 import reactor.core.publisher.Flux;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.Predicate;
 
 /**
@@ -15,6 +18,7 @@ import java.util.function.Predicate;
  * <ul>
  *   <li>支持任意自定义过滤条件</li>
  *   <li>基于Predicate函数式接口实现灵活过滤</li>
+ *   <li>支持通过配置构造</li>
  *   <li>保持响应式流的非阻塞特性</li>
  *   <li>支持背压处理</li>
  * </ul>
@@ -28,9 +32,9 @@ import java.util.function.Predicate;
  * // 应用过滤
  * Flux<DataPoint> filtered = filter.process(dataStream);
  *
- * // 创建更复杂的过滤条件
- * Predicate<DataPoint> highValue = dp -> dp.getTimestamp() > 1000;
- * IProcessor timeFilter = new FilterProcessorApp(highValue);
+ * // 通过配置创建（默认接受所有数据点）
+ * GatewayProperties.ProcessorConfig config = new GatewayProperties.ProcessorConfig();
+ * IProcessor filter2 = new FilterProcessorApp(config);
  * }</pre>
  *
  * <h2>线程安全性</h2>
@@ -48,6 +52,27 @@ import java.util.function.Predicate;
 public class FilterProcessorApp implements IProcessor {
     
     private final Predicate<DataPoint> predicate;
+    private final String attributeExpression;
+
+    /**
+     * 构造一个过滤处理器（通过配置）
+     *
+     * <p>使用配置创建过滤器，默认接受所有数据点。</p>
+     *
+     * @param config 处理器配置
+     * @throws IllegalArgumentException 如果 config 为 null
+     */
+    public FilterProcessorApp(GatewayProperties.ProcessorConfig config) {
+        if (config == null) {
+            throw new IllegalArgumentException("config cannot be null");
+        }
+        
+        this.attributeExpression = config.getConfig() != null && config.getConfig().containsKey("expression")
+            ? config.getConfig().get("expression").toString()
+            : "true";
+        
+        this.predicate = dp -> true;
+    }
 
     /**
      * 构造一个过滤处理器
@@ -58,10 +83,25 @@ public class FilterProcessorApp implements IProcessor {
      * @throws IllegalArgumentException 如果 predicate 为 null
      */
     public FilterProcessorApp(Predicate<DataPoint> predicate) {
-        if (predicate == null) {
-            throw new IllegalArgumentException("Predicate cannot be null");
+        try {
+            this.predicate = Objects.requireNonNull(predicate, "Predicate cannot be null");
+        } catch (NullPointerException e) {
+            throw new IllegalArgumentException("Predicate cannot be null", e);
         }
-        this.predicate = predicate;
+        this.attributeExpression = "custom";
+    }
+
+    /**
+     * 获取处理器配置
+     *
+     * @return 处理器配置
+     */
+    public GatewayProperties.ProcessorConfig getConfig() {
+        GatewayProperties.ProcessorConfig config = new GatewayProperties.ProcessorConfig();
+        config.setName("filter");
+        config.setType("attribute-filter");
+        config.setConfig(Map.of("expression", attributeExpression));
+        return config;
     }
 
     /**

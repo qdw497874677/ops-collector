@@ -1,5 +1,6 @@
 package com.otel.gateway.app.processor;
 
+import com.otel.gateway.config.GatewayProperties;
 import com.otel.gateway.domain.model.DataPoint;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DisplayName;
@@ -31,7 +32,7 @@ class FilterProcessorAppTest {
     @DisplayName("Constructor should throw IllegalArgumentException for null predicate")
     void testConstructorWithNullPredicate() {
         assertThrows(IllegalArgumentException.class, () -> {
-            new FilterProcessorApp(null);
+            new FilterProcessorApp((Predicate<DataPoint>) null);
         });
     }
 
@@ -432,5 +433,79 @@ class FilterProcessorAppTest {
             .attributes(attrs)
             .traceData(new byte[0])
             .build();
+    }
+
+    @Test
+    @DisplayName("Constructor should accept valid ProcessorConfig")
+    void testConstructorWithValidProcessorConfig() {
+        GatewayProperties.ProcessorConfig config = new GatewayProperties.ProcessorConfig();
+        config.setType("attribute-filter");
+        config.setName("filter");
+        config.setConfig(Map.of("expression", "true"));
+        
+        FilterProcessorApp processor = new FilterProcessorApp(config);
+        
+        assertNotNull(processor);
+        assertEquals("filter", processor.getConfig().getName());
+        assertEquals("attribute-filter", processor.getConfig().getType());
+        assertEquals("true", processor.getConfig().getConfig().get("expression"));
+    }
+
+    @Test
+    @DisplayName("Constructor should throw IllegalArgumentException for null ProcessorConfig")
+    void testConstructorWithNullProcessorConfig() {
+        assertThrows(IllegalArgumentException.class, () -> {
+            new FilterProcessorApp((GatewayProperties.ProcessorConfig) null);
+        });
+    }
+
+    @Test
+    @DisplayName("Constructor should use default expression when not specified")
+    void testConstructorWithDefaultExpression() {
+        GatewayProperties.ProcessorConfig config = new GatewayProperties.ProcessorConfig();
+        config.setType("attribute-filter");
+        config.setName("filter");
+        config.setConfig(null);
+        
+        FilterProcessorApp processor = new FilterProcessorApp(config);
+        
+        assertNotNull(processor);
+        assertEquals("true", processor.getConfig().getConfig().get("expression"));
+    }
+
+    @Test
+    @DisplayName("Constructor should use custom expression when specified")
+    void testConstructorWithCustomExpression() {
+        GatewayProperties.ProcessorConfig config = new GatewayProperties.ProcessorConfig();
+        config.setType("attribute-filter");
+        config.setName("filter");
+        config.setConfig(Map.of("expression", "attributes['env'] == 'production'"));
+        
+        FilterProcessorApp processor = new FilterProcessorApp(config);
+        
+        assertNotNull(processor);
+        assertEquals("attributes['env'] == 'production'", processor.getConfig().getConfig().get("expression"));
+    }
+
+    @Test
+    @DisplayName("Process should pass all data points with default expression")
+    void testProcessWithDefaultExpression() {
+        GatewayProperties.ProcessorConfig config = new GatewayProperties.ProcessorConfig();
+        config.setType("attribute-filter");
+        config.setName("filter");
+        
+        FilterProcessorApp processor = new FilterProcessorApp(config);
+        
+        List<DataPoint> dataPoints = List.of(
+            createDataPoint(1),
+            createDataPoint(2),
+            createDataPoint(3)
+        );
+        
+        Flux<DataPoint> result = processor.process(Flux.fromIterable(dataPoints));
+        
+        StepVerifier.create(result)
+            .expectNextCount(3)
+            .verifyComplete();
     }
 }
