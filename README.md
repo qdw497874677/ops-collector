@@ -201,6 +201,80 @@ java -jar target/gateway-1.0.0.jar --spring.config.location=/path/to/config/
 | gateway.window.engine.session.max_duration | Duration | 3600s | Max session duration |
 | gateway.wal.receive.type | String | memory | WAL type (memory/redis) |
 | gateway.wal.receive.buffer_size | int | 100000 | WAL buffer size |
+| gateway.exporter.type | String | none | Exporter type (none/logging/otlp-grpc/custom) |
+| gateway.exporter.endpoint | String | - | OTLP endpoint (for otlp-grpc) |
+| gateway.exporter.custom.class | String | - | Custom exporter class name |
+
+---
+
+### Exporter Configuration
+
+The gateway supports automatic exporter configuration for exporting windowed data.
+
+#### Available Exporter Types
+
+**1. Logging Exporter** (default for debugging)
+```yaml
+gateway:
+  exporter:
+    type: logging
+```
+
+**2. OTLP gRPC Exporter** (for production)
+```yaml
+gateway:
+  exporter:
+    type: otlp-grpc
+    endpoint: http://localhost:4317
+```
+
+**3. No Exporter** (windowing only)
+```yaml
+gateway:
+  exporter:
+    type: none
+```
+
+**4. Custom Exporter** (implement `IExporter` interface)
+```yaml
+gateway:
+  exporter:
+    type: custom
+    custom:
+      class: com.example.MyCustomExporter
+```
+
+#### Example Configuration
+
+Complete example with OTLP gRPC exporter:
+
+```yaml
+gateway:
+  receivers:
+    otlp:
+      grpc:
+        port: 4317
+      http:
+        port: 4318
+  
+  window:
+    engine:
+      type: session
+      session:
+        gap: 60s
+        max_duration: 3600s
+      watermark:
+        allowed_lateness: 60s
+  
+  wal:
+    receive:
+      type: memory
+      buffer_size: 100000
+  
+  exporter:
+    type: otlp-grpc
+    endpoint: http://otel-collector:4317
+```
 
 ---
 
