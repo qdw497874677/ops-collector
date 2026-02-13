@@ -1,0 +1,135 @@
+package com.otel.gateway.config;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.stereotype.Component;
+import org.springframework.validation.annotation.Validated;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+
+@Component
+@ConfigurationProperties(prefix = "gateway")
+@Validated
+public class GatewayProperties {
+    
+    private ReceiversConfig receivers = new ReceiversConfig();
+    private WindowConfig window = new WindowConfig();
+    private WalConfig wal = new WalConfig();
+    private List<ProcessorConfig> processors = new ArrayList<>();
+    private List<ExporterConfig> exporters = new ArrayList<>();
+    
+    public ReceiversConfig getReceivers() { return receivers; }
+    public void setReceivers(ReceiversConfig receivers) { this.receivers = receivers; }
+    
+    public WindowConfig getWindow() { return window; }
+    public void setWindow(WindowConfig window) { this.window = window; }
+    
+    public WalConfig getWal() { return wal; }
+    public void setWal(WalConfig wal) { this.wal = wal; }
+    
+    public List<ProcessorConfig> getProcessors() { return processors; }
+    public void setProcessors(List<ProcessorConfig> processors) { this.processors = processors; }
+    
+    public List<ExporterConfig> getExporters() { return exporters; }
+    public void setExporters(List<ExporterConfig> exporters) { this.exporters = exporters; }
+    
+    public static class ReceiversConfig {
+        private OtlpConfig otlp = new OtlpConfig();
+        public OtlpConfig getOtlp() { return otlp; }
+        public void setOtlp(OtlpConfig otlp) { this.otlp = otlp; }
+    }
+    
+    public static class OtlpConfig {
+        private GrpcConfig grpc = new GrpcConfig();
+        private HttpConfig http = new HttpConfig();
+        public GrpcConfig getGrpc() { return grpc; }
+        public void setGrpc(GrpcConfig grpc) { this.grpc = grpc; }
+        public HttpConfig getHttp() { return http; }
+        public void setHttp(HttpConfig http) { this.http = http; }
+    }
+    
+    public static class GrpcConfig {
+        @Min(1)
+        @Max(65535)
+        private int port = 4317;
+        public int getPort() { return port; }
+        public void setPort(int port) { this.port = port; }
+    }
+    
+    public static class HttpConfig {
+        @Min(1)
+        @Max(65535)
+        private int port = 4318;
+        public int getPort() { return port; }
+        public void setPort(int port) { this.port = port; }
+    }
+    
+    public static class WindowConfig {
+        private WindowEngineConfig engine = new WindowEngineConfig();
+        public WindowEngineConfig getEngine() { return engine; }
+        public void setEngine(WindowEngineConfig engine) { this.engine = engine; }
+    }
+    
+    public static class WindowEngineConfig {
+        private String type = "session";
+        private SessionConfig session = new SessionConfig();
+        private WatermarkConfig watermark = new WatermarkConfig();
+        public String getType() { return type; }
+        public void setType(String type) { this.type = type; }
+        public SessionConfig getSession() { return session; }
+        public void setSession(SessionConfig session) { this.session = session; }
+        public WatermarkConfig getWatermark() { return watermark; }
+        public void setWatermark(WatermarkConfig watermark) { this.watermark = watermark; }
+    }
+    
+    public static class SessionConfig {
+        private Duration gap = Duration.ofSeconds(60);
+        private Duration maxDuration = Duration.ofHours(1);
+        public Duration getGap() { return gap; }
+        public void setGap(Duration gap) { this.gap = gap; }
+        public Duration getMaxDuration() { return maxDuration; }
+        public void setMaxDuration(Duration maxDuration) { this.maxDuration = maxDuration; }
+    }
+    
+    public static class WatermarkConfig {
+        private Duration allowedLateness = Duration.ofSeconds(60);
+        public Duration getAllowedLateness() { return allowedLateness; }
+        public void setAllowedLateness(Duration allowedLateness) { this.allowedLateness = allowedLateness; }
+    }
+    
+    public static class WalConfig {
+        private ReceiveConfig receive = new ReceiveConfig();
+        public ReceiveConfig getReceive() { return receive; }
+        public void setReceive(ReceiveConfig receive) { this.receive = receive; }
+    }
+    
+    public static class ReceiveConfig {
+        private String type = "memory";
+        private int bufferSize = 100000;
+        public String getType() { return type; }
+        public void setType(String type) { this.type = type; }
+        public int getBufferSize() { return bufferSize; }
+        public void setBufferSize(int bufferSize) { this.bufferSize = bufferSize; }
+    }
+    
+    public static class ProcessorConfig {
+        private String type;
+        private String name;
+        public String getType() { return type; }
+        public void setType(String type) { this.type = type; }
+        public String getName() { return name; }
+        public void setName(String name) { this.name = name; }
+    }
+    
+    public static class ExporterConfig {
+        private String type;
+        private String endpoint;
+        public String getType() { return type; }
+        public void setType(String type) { this.type = type; }
+        public String getEndpoint() { return endpoint; }
+        public void setEndpoint(String endpoint) { this.endpoint = endpoint; }
+    }
+}

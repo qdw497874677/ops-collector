@@ -1,0 +1,6 @@
+target/
+!target/gateway-1.0.0.jar
+.git/
+.sisyphus/
+*.md
+.DS_Store
