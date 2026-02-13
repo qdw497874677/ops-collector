@@ -59,7 +59,7 @@ public class BatchProcessorApp implements IProcessor {
         Map<String, Object> configMap = config.getConfig();
         
         int maxWaitSeconds = configMap.containsKey("max_wait") 
-            ? Integer.parseInt(configMap.get("max_wait").toString())
+            ? parseDurationSeconds(configMap.get("max_wait").toString())
             : 5;
         
         this.maxBatchSize = configMap.containsKey("max_batch_size") 
@@ -140,5 +140,25 @@ public class BatchProcessorApp implements IProcessor {
         return input
                 .bufferTimeout(maxBatchSize, maxWait)
                 .flatMap(Flux::fromIterable);
+    }
+    
+    private int parseDurationSeconds(String value) {
+        if (value == null || value.isEmpty()) {
+            return 5;
+        }
+        
+        value = value.trim().toLowerCase();
+        
+        try {
+            if (value.endsWith("s")) {
+                return Integer.parseInt(value.substring(0, value.length() - 1));
+            } else if (value.endsWith("ms")) {
+                return Integer.parseInt(value.substring(0, value.length() - 2)) / 1000;
+            } else {
+                return Integer.parseInt(value);
+            }
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Invalid duration format: " + value + ". Expected format: 5s, 5000ms, or 5", e);
+        }
     }
 }
