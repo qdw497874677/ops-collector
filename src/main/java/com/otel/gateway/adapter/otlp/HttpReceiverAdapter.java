@@ -52,6 +52,7 @@ public class HttpReceiverAdapter {
 
     private static final Logger logger = LoggerFactory.getLogger(HttpReceiverAdapter.class);
     private static final ObjectMapper objectMapper = new ObjectMapper();
+    private static final int DEFAULT_BUFFER_SIZE = 10000;
 
     private final int port;
     private final IWindowEngine windowEngine;
@@ -73,7 +74,7 @@ public class HttpReceiverAdapter {
         }
         this.port = port;
         this.windowEngine = windowEngine;
-        this.dataSink = Sinks.many().multicast().onBackpressureBuffer();
+        this.dataSink = Sinks.many().multicast().onBackpressureBuffer(DEFAULT_BUFFER_SIZE);
     }
 
     /**

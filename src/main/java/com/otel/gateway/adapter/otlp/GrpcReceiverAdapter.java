@@ -26,10 +26,11 @@ import static io.opentelemetry.proto.trace.v1.ResourceSpans.newBuilder;
 public class GrpcReceiverAdapter {
 
     private static final Logger logger = LoggerFactory.getLogger(GrpcReceiverAdapter.class);
+    private static final int DEFAULT_BUFFER_SIZE = 10000;
 
     private final int port;
     private final IWindowEngine windowEngine;
-    private Server server;
+    Server server;
     private final Sinks.Many<DataPoint> dataSink;
     private volatile boolean started = false;
     private Disposable processingDisposable;
@@ -40,7 +41,7 @@ public class GrpcReceiverAdapter {
         }
         this.port = port;
         this.windowEngine = windowEngine;
-        this.dataSink = Sinks.many().multicast().onBackpressureBuffer();
+        this.dataSink = Sinks.many().multicast().onBackpressureBuffer(DEFAULT_BUFFER_SIZE);
     }
 
     public void start() throws IOException {
