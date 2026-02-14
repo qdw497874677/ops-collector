@@ -123,4 +123,32 @@ class ProcessorAutoConfigurationIntegrationTest {
             assertFalse(chain.isShortCircuit(), "Short circuit should be false by default");
         }
     }
+    
+    @Nested
+    @TestPropertySource(properties = {
+        "gateway.processors[0].type=chain",
+        "gateway.processors[0].name=ProcessorChain",
+        "gateway.processors[0].config.processors[0].ref=batch_processor",
+        "gateway.processors[0].config.processors[0].type=batch",
+        "gateway.processors[0].config.processors[1].ref=filter_processor",
+        "gateway.processors[0].config.processors[1].type=filter"
+    })
+    class ProcessorChainWithMultipleProcessorsTest {
+        
+        @Autowired(required = false)
+        private IProcessor processor;
+        
+        @Test
+        void testProcessorChainWithMultipleProcessors() {
+            assertNotNull(processor, "ProcessorChain should be created");
+            assertInstanceOf(ProcessorChainApp.class, processor, 
+                "Processor should be ProcessorChainApp instance");
+            
+            ProcessorChainApp chain = (ProcessorChainApp) processor;
+            assertNotNull(chain.getProcessors(), "Processors list should not be null");
+            assertFalse(chain.getProcessors().isEmpty(), "Processors list should not be empty");
+            assertTrue(chain.getProcessors().size() >= 2, 
+                "Processor chain should contain at least 2 processors");
+        }
+    }
 }

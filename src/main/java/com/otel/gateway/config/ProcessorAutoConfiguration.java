@@ -9,6 +9,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -64,18 +66,44 @@ public class ProcessorAutoConfiguration {
             return new ProcessorChainApp(List.of(), false);
         }
         
-        @SuppressWarnings("unchecked")
-        List<Map<String, String>> processorRefs = (List<Map<String, String>>) chainConfig.getConfig().get("processors");
-        
-        if (processorRefs == null || processorRefs.isEmpty()) {
-            return new ProcessorChainApp(List.of(), false);
-        }
-        
         boolean shortCircuit = chainConfig.getConfig().containsKey("short_circuit") 
             ? Boolean.parseBoolean(chainConfig.getConfig().get("short_circuit").toString())
             : false;
         
-        List<IProcessor> processors = List.of();
+        List<IProcessor> processors = new ArrayList<>();
+        
+        Object processorsObj = chainConfig.getConfig().get("processors");
+        
+        if (processorsObj instanceof List) {
+            @SuppressWarnings("unchecked")
+            List<Map<String, String>> processorRefs = (List<Map<String, String>>) processorsObj;
+            
+            for (Map<String, String> ref : processorRefs) {
+                String type = ref.get("type");
+                if (type != null) {
+                    GatewayProperties.ProcessorConfig subConfig = new GatewayProperties.ProcessorConfig();
+                    subConfig.setType(type);
+                    subConfig.setName(ref.get("ref"));
+                    subConfig.setConfig(new HashMap<>());
+                    processors.add(createProcessor(subConfig));
+                }
+            }
+        } else if (processorsObj instanceof Map) {
+            @SuppressWarnings("unchecked")
+            Map<String, Map<String, String>> processorMap = (Map<String, Map<String, String>>) processorsObj;
+            
+            for (Map.Entry<String, Map<String, String>> entry : processorMap.entrySet()) {
+                Map<String, String> ref = entry.getValue();
+                String type = ref.get("type");
+                if (type != null) {
+                    GatewayProperties.ProcessorConfig subConfig = new GatewayProperties.ProcessorConfig();
+                    subConfig.setType(type);
+                    subConfig.setName(ref.get("ref"));
+                    subConfig.setConfig(new HashMap<>());
+                    processors.add(createProcessor(subConfig));
+                }
+            }
+        }
         
         return new ProcessorChainApp(processors, shortCircuit);
     }
