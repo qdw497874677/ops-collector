@@ -108,8 +108,8 @@ class WindowEngineAppTest {
         DataPoint data = createDataPoint(now, "trace-1", Map.of("trace_id", "trace-1"));
         WindowKey key = new WindowKey("session:trace-1");
         Window window = new Window(key, now, null);
-        window.getDataPoints().add(data);
-        
+        window = window.withAddedDataPoint(data);
+
         when(mockWatermark.getCurrent()).thenReturn(now);
         when(mockWindower.assign(data)).thenReturn(Set.of(window));
         when(mockWindower.shouldTrigger(eq(window), anyLong())).thenReturn(false);
@@ -128,8 +128,8 @@ class WindowEngineAppTest {
         DataPoint data = createDataPoint(now, "trace-trigger", Map.of("trace_id", "trace-trigger"));
         WindowKey key = new WindowKey("session:trace-trigger");
         Window window = new Window(key, now, null);
-        window.getDataPoints().add(data);
-        
+        window = window.withAddedDataPoint(data);
+
         when(mockWatermark.getCurrent()).thenReturn(now + SESSION_GAP.toMillis() + 1000);
         when(mockWindower.assign(data)).thenReturn(Set.of(window));
         when(mockWindower.shouldTrigger(eq(window), anyLong())).thenReturn(true);
@@ -171,7 +171,7 @@ class WindowEngineAppTest {
         when(mockWatermark.getCurrent()).thenReturn(now);
         when(mockWindower.assign(newData)).thenAnswer(invocation -> {
             Window window = new Window(key, now - 5000, null);
-            window.getDataPoints().add(newData);
+            window = window.withAddedDataPoint(newData);
             return Set.of(window);
         });
         when(mockWindower.shouldTrigger(any(Window.class), anyLong())).thenReturn(false);
@@ -201,8 +201,8 @@ class WindowEngineAppTest {
         DataPoint data = createDataPoint(now, "trace-close", Map.of("trace_id", "trace-close"));
         WindowKey key = new WindowKey("session:trace-close");
         Window window = new Window(key, now, null);
-        window.getDataPoints().add(data);
-        
+        window = window.withAddedDataPoint(data);
+
         when(mockWindower.assign(data)).thenReturn(Set.of(window));
         when(mockWindower.shouldTrigger(any(Window.class), anyLong())).thenReturn(false);
         
@@ -221,8 +221,8 @@ class WindowEngineAppTest {
         DataPoint data = createDataPoint(now, "trace-clear", Map.of("trace_id", "trace-clear"));
         WindowKey key = new WindowKey("session:trace-clear");
         Window window = new Window(key, now, null);
-        window.getDataPoints().add(data);
-        
+        window = window.withAddedDataPoint(data);
+
         when(mockWindower.assign(data)).thenReturn(Set.of(window));
         when(mockWindower.shouldTrigger(any(Window.class), anyLong())).thenReturn(false);
         
@@ -241,8 +241,8 @@ class WindowEngineAppTest {
         DataPoint data = createDataPoint(now, "trace-export", Map.of("trace_id", "trace-export"));
         WindowKey key = new WindowKey("session:trace-export");
         Window window = new Window(key, now, null);
-        window.getDataPoints().add(data);
-        
+        window = window.withAddedDataPoint(data);
+
         when(mockExporter.getName()).thenReturn("test-exporter");
         when(mockExporter.export(any())).thenReturn(Mono.just(true));
         when(mockWatermark.getCurrent()).thenReturn(now + SESSION_GAP.toMillis() + 1000);
@@ -268,8 +268,8 @@ class WindowEngineAppTest {
         DataPoint data = createDataPoint(now, "trace-no-export", Map.of("trace_id", "trace-no-export"));
         WindowKey key = new WindowKey("session:trace-no-export");
         Window window = new Window(key, now, null);
-        window.getDataPoints().add(data);
-        
+        window = window.withAddedDataPoint(data);
+
         when(mockWatermark.getCurrent()).thenReturn(now + SESSION_GAP.toMillis() + 1000);
         when(mockWindower.assign(data)).thenReturn(Set.of(window));
         when(mockWindower.shouldTrigger(eq(window), anyLong())).thenReturn(true);

@@ -19,7 +19,7 @@ public class Window {
     private final WindowKey key;
     private final long startTime;
     private final List<DataPoint> dataPoints;
-    private WindowType windowType;
+    private final WindowType windowType;
 
     /**
      * 构造窗口
@@ -29,12 +29,24 @@ public class Window {
      * @param dataPoints 数据点列表，null会被转换为空列表
      */
     public Window(WindowKey key, long startTime, List<DataPoint> dataPoints) {
+        this(key, startTime, dataPoints, WindowType.SESSION);
+    }
+
+    /**
+     * 构造窗口
+     *
+     * @param key 窗口键
+     * @param startTime 窗口开始时间（毫秒）
+     * @param dataPoints 数据点列表，null会被转换为空列表
+     * @param windowType 窗口类型
+     */
+    public Window(WindowKey key, long startTime, List<DataPoint> dataPoints, WindowType windowType) {
         this.key = key;
         this.startTime = startTime;
         this.dataPoints = dataPoints != null
                 ? Collections.unmodifiableList(new ArrayList<>(dataPoints))
                 : Collections.emptyList();
-        this.windowType = null;
+        this.windowType = windowType != null ? windowType : WindowType.SESSION;
     }
 
     /**
@@ -99,12 +111,18 @@ public class Window {
     }
 
     /**
-     * 设置窗口类型
+     * 创建一个新窗口，使用指定的窗口类型
      *
-     * @param windowType 窗口类型
+     * @param windowType 新的窗口类型
+     * @return 新的Window对象
      */
-    public void setWindowType(WindowType windowType) {
-        this.windowType = windowType;
+    public Window withWindowType(WindowType windowType) {
+        return new Window(
+            this.key,
+            this.startTime,
+            this.dataPoints,
+            windowType
+        );
     }
 
     /**
@@ -116,7 +134,7 @@ public class Window {
     public Window withAddedDataPoint(DataPoint dataPoint) {
         List<DataPoint> newDataPoints = new ArrayList<>(this.dataPoints);
         newDataPoints.add(dataPoint);
-        return new Window(this.key, this.startTime, newDataPoints);
+        return new Window(this.key, this.startTime, newDataPoints, this.windowType);
     }
 
     @Override

@@ -190,7 +190,9 @@ public class SessionWindower implements IWindower {
             if (currentState.type == SessionState.SessionStateType.WAITING_FOR_B) {
                 if (updatedState.isComplete()) {
                     updatedState = updatedState.withType(SessionState.SessionStateType.MERGED);
-                    updatedWindow.setWindowType(WindowType.SESSION_MERGED);
+                    updatedWindow = updatedWindow.withWindowType(WindowType.SESSION_MERGED);
+                    updatedState = updatedState.withWindow(updatedWindow);
+                    resultWindow[0] = updatedWindow;
                 }
             }
 
@@ -236,7 +238,7 @@ public class SessionWindower implements IWindower {
         mergedPoints.addAll(w1.getDataPoints());
         mergedPoints.addAll(w2.getDataPoints());
 
-        return new Window(mergedKey, startTime, mergedPoints);
+        return new Window(mergedKey, startTime, mergedPoints, WindowType.SESSION);
     }
 
     /**
@@ -271,7 +273,7 @@ public class SessionWindower implements IWindower {
     private Window createWindow(WindowKey key, DataPoint data) {
         List<DataPoint> points = new ArrayList<>();
         points.add(data);
-        return new Window(key, data.getTimestamp(), points);
+        return new Window(key, data.getTimestamp(), points, WindowType.SESSION);
     }
 
     /**
@@ -329,13 +331,12 @@ public class SessionWindower implements IWindower {
             }
             
             Window windowToEmit = currentState.window;
-            
-            if (currentState.type == SessionState.SessionStateType.MERGED) {
-                windowToEmit.setWindowType(WindowType.SESSION_MERGED);
-            } else {
-                windowToEmit.setWindowType(WindowType.SESSION_PARTIAL);
-            }
-            
+
+            WindowType type = (currentState.type == SessionState.SessionStateType.MERGED)
+                ? WindowType.SESSION_MERGED
+                : WindowType.SESSION_PARTIAL;
+            windowToEmit = windowToEmit.withWindowType(type);
+
             resultWindow[0] = windowToEmit;
             return null;
         });

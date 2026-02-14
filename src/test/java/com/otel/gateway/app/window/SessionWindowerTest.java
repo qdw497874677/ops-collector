@@ -586,7 +586,7 @@ class SessionWindowerTest {
         assertEquals(1, windows1.size());
         Window window1 = windows1.iterator().next();
         assertEquals(1, window1.getDataPoints().size());
-        assertNull(window1.getWindowType());
+        assertEquals(WindowType.SESSION, window1.getWindowType());
 
         DataPoint response = createDataPoint(now + 1000, traceId, 
             Map.of("trace_id", traceId, "type", "response"));

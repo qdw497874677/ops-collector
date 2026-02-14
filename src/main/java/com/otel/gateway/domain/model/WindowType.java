@@ -12,6 +12,13 @@ package com.otel.gateway.domain.model;
 public enum WindowType {
 
     /**
+     * 会话窗口 - 默认会话窗口类型
+     *
+     * <p>会话窗口的默认状态。</p>
+     */
+    SESSION,
+
+    /**
      * 会话合并 - A+B→C合并结果
      *
      * <p>当在会话窗口内收到多个数据点时，合并为一个完整的输出。</p>

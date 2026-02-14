@@ -1,5 +1,6 @@
 package com.otel.gateway.domain.model;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -141,5 +142,24 @@ class WindowTest {
 
         // Window should not be affected
         assertEquals(1, window.getDataPoints().size());
+    }
+
+    @Test
+    @DisplayName("withWindowType() should create new Window with new type")
+    void testWithWindowTypeCreatesNewInstance() {
+        // Arrange
+        WindowKey key = new WindowKey("service1");
+        List<DataPoint> points = new ArrayList<>();
+        Window original = new Window(key, 1000L, points);
+
+        // Act
+        Window modified = original.withWindowType(WindowType.SESSION_MERGED);
+
+        // Assert
+        assertNotSame(original, modified);
+        assertEquals(WindowType.SESSION_MERGED, modified.getWindowType());
+        assertEquals(original.getKey(), modified.getKey());
+        assertEquals(original.getStartTime(), modified.getStartTime());
+        assertEquals(original.getDataPoints(), modified.getDataPoints());
     }
 }
