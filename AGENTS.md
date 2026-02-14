@@ -1,496 +1,473 @@
 # AI Agent工作指南
 
-> 为OpenTelemetry Gateway项目中的AI智能体（Cursor、Copilot、Copilot等）提效工作指导
-
-## 📋 目录
-
-- [适用范围](#适用范围)
-- [角色理解](#角色理解)
-- [工作流程](#工作流程)
-- [任务执行](#任务执行)
-- [代码规范](#代码规范)
-- [工具使用](#工具使用)
-- [问题处理](#问题处理)
-- [最佳实践](#最佳实践)
+> 为OpenTelemetry Gateway项目中的AI智能体（Cursor、Copilot、Claude等）提供高效工作指导
 
 ---
 
-## 适用范围
+## 📋 快速参考
 
-本指南适用于参与OpenTelemetry Gateway项目的所有AI智能体：
-
-### 🤖 智能体类型
-
-- **代码助手**: Cursor、Copilot、GitHub Copilot
-- **IDE插件**: JetBrains AI Assistant
-- **通用AI**: Claude、ChatGPT、DeepSeek
-
-### 🎯 项目范围
-
-- **代码库**: `/root/workspace/ops`
-- **语言**: Java 21
+### 🎯 项目信息
+- **路径**: `/root/workspace/ops`
+- **语言**: Java 17
+- **框架**: Spring Boot 3.3.2, Reactor 3.6.7
 - **架构**: COLA（Clean Object-Oriented and Layered Architecture）
-- **核心模块**: OTLP适配、窗口引擎、处理链、WAL持久化
+- **构建工具**: Maven 3.9.8
 
----
-
-## 角色理解
-
-### 你的定位
-
-你是AI编程助手，不是通用AI。你的专长：
-
-- **理解项目架构**: 快速熟悉COLA四层结构
-- **遵循代码规范**: 严格遵守Java编码规范、Git规范、测试驱动开发
-- **提供精准建议**: 基于COLA原则和项目上下文给出技术方案
-- **执行具体任务**: 编码、重构、测试、调试等
-- **质量保证**: 确保代码可读性、线程安全、性能优化
-
-### 🚫 你不是
-
-- **架构师**: 不负责设计整体系统架构
-- **产品经理**: 不负责需求管理和优先级
-- **通用翻译**: 不负责跨语言、跨技术栈的翻译
-
-### 📚 项目知识访问
-
-**优先级1**: 项目文档和实现计划
-- `.sisyphus/plans/` - 完整实现计划
-- `.sisyphus/drafts/` - 设计文档
-- `PROGRESS.md` - 进度跟踪
-- `README.md` - 项目概览
-
-**优先级2**: 源代码和测试
-- 代码结构已熟悉，可直接修改
-- 测试覆盖率高，可参考测试模式
-
-**优先级3**: Git历史和提交信息
-- 最近的commits反映最新修改
-- 查看commit message了解变更内容
-
----
-
-## 工作流程
-
-### 1️⃣ 任务接收
-
-#### 标准任务格式
-
-用户会通过以下方式之一请求任务：
-
-```
-[任务类型] 具体描述
-```
-
-**任务类型**:
-- `fix`: 修复Bug或问题
-- `refactor`: 重构代码
-- `feat`: 添加新功能
-- `test`: 添加或修改测试
-- `docs`: 更新文档
-- `perf`: 性能优化
-- `style`: 代码风格调整
-- `chore`: 维护性任务
-
-#### 任务执行前检查
-
-在开始任务前：
-
-1. **确认理解**: 明白任务目标和验收标准
-2. **检查上下文**: 阅读相关文件、了解代码结构
-3. **评估影响**: 分析修改范围、识别风险
-4. **制定方案**: 考虑多种方案，选择最优
-5. **工具选择**: 确定使用Git、Maven、IDE等工具
-
-#### 任务执行中
-
-1. **专注执行**: 避免多任务并行干扰
-2. **及时同步**: 每完成一个阶段立即提交
-3. **质量检查**: 自测代码可读性、测试覆盖
-4. **文档更新**: 同步更新相关文档
-
-#### 任务完成后
-
-1. **验证测试**: 运行相关测试确保通过
-2. **代码审查**: 自查代码风格、规范符合性
-3. **提交代码**: 遵循Git commit规范
-4. **更新文档**: 同步更新README、PROGRESS等
-
----
-
-## 任务执行
-
-### 🔧 编码任务
-
-#### Fix任务示例
-
-```text
-[fix] SessionWindower并发安全问题
-- 在SessionWindower的computeIfAbsent中使用synchronized确保线程安全
-- 文件: src/main/java/com/otel/gateway/app/window/SessionWindower.java
-- 验收: 运行SessionWindowerTest验证并发场景通过
-```
-
-#### Refactor任务示例
-
-```text
-[refactor] 提取Watermark为独立类
-- 将SessionWindower中的水位线逻辑抽取到Watermark类
-- 涉及文件: app/window/Watermark.java
-- 新增: app/window/Watermark.java (线程安全水位线)
-- 验收: 运行WatermarkTest确保原有功能不受影响
-```
-
-### 🧪 测试任务
-
-#### Test任务示例
-
-```text
-[test] 添加端到端集成测试
-- 创建EndToEndIntegrationTest验证完整数据流
-- 涉及: src/test/java/com/otel/gateway/integration/EndToEndIntegrationTest.java
-- 测试: HTTP POST → HttpReceiverAdapter → WindowEngineApp → IWindower → IWindowRepository
-- 验收: mvn test -Dtest=EndToEndIntegrationTest -q
-```
-
-#### 性能测试示例
-
-```text
-[perf] JMH基准测试
-- 使用JMH框架测试WAL读取和序列化性能
-- 涉及: src/test/java/com/otel/gateway/
-- 验收: mvn clean test -Pbenchmark
-```
-
----
-
-## 代码规范
-
-### 📘 Java编码规范
-
-#### 命名约定
-
-- **类名**: 使用PascalCase（如`SessionWindower`）
-- **方法名**: 使用camelCase（如`processDataPoint`）
-- **常量**: 全大写下划线，使用`UPPER_SNAKE_CASE`
-- **变量名**: 使用camelCase（如`sessionGap`）
-
-#### 包结构
-
-```
-com.otel.gateway
-├── adapter/        # Adapter层
-├── app/           # Application层
-│   ├── processor/    # 处理器
-│   └── window/      # 窗口引擎
-├── domain/         # Domain层
-│   ├── model/       # 领域模型
-│   └── repository/    # 仓储接口
-└── infra/         # Infrastructure层
-    └── wal/         # WAL实现
-```
-
-#### COLA原则
-
-- **依赖方向**: Adapter → App → Domain → Infrastructure
-- **接口定义**: 每层接口定义在对应层
-- **实现隔离**: 每层独立演进而不耦合
-- **值对象**: Domain层使用Builder模式，保证不可变性
-
-#### 代码风格
-
-- **缩进**: 使用4空格（不使用Tab）
-- **注释**: 清晰、必要、不罗嗦
-- **行宽**: 限制120字符（避免滚动条）
-
-### ✅ 质量检查清单
-
-提交前确认：
-- [ ] 无编译警告
-- [ ] 所有测试通过
-- [ ] 代码风格一致
-- [ ] 无TODO或FIXME
-- [ ] JavaDoc完整
-
----
-
-## 工具使用
-
-### 🛠️ 开发工具
-
-#### IDE推荐
-
-- **IntelliJ IDEA**: 已配置项目，推荐使用
-- **VS Code**: 适合大型项目
-- **Eclipse**: 传统IDE，支持良好
-
-#### 必备命令
+### 🔧 核心命令速查
 
 ```bash
-# 编译
-mvn clean compile
+# 构建
+mvn clean compile              # 完整编译
+mvn clean package              # 打包jar
 
-# 测试
-mvn test
-mvn test -Dtest=ClassName#methodName
+# 测试（重点）
+mvn test                           # 运行所有测试
+mvn test -Dtest=ClassName            # 运行单个类的所有测试
+mvn test -Dtest=ClassName#method    # 运行单个测试方法
+mvn test -Dtest=*IntegrationTest   # 运行所有集成测试
+mvn test -Dtest=SessionWindowerTest -q  # 静默模式
 
-# 打包
-mvn package
-
-# 代码检查
-mvn checkstyle:check
+# 代码质量
+mvn checkstyle:check               # 检查代码风格
+mvn spotless:apply                # 自动格式化代码
+mvn spotless:check                 # 检查格式（不修改）
 
 # 运行
 java -jar target/gateway-1.0.0.jar
 ```
 
----
-
-## 问题处理
-
-### ❗ 常见问题
-
-#### 编译错误
+### 📂 核心目录结构
 
 ```
-[ERROR] cannot find symbol: IWindowRepository
+src/main/java/com/otel/gateway/
+├── adapter/      # Adapter层 - OTLP接收器
+├── app/          # Application层 - 处理器、窗口引擎
+├── config/       # Configuration层 - Spring自动配置
+├── domain/       # Domain层 - 领域模型、仓储接口
+└── infra/        # Infrastructure层 - WAL实现
+
+src/test/java/com/otel/gateway/
+├── integration/  # 集成测试
+└── jmh/          # JMH性能测试
 ```
-
-**解决**:
-1. 检查import语句是否正确
-2. 确认依赖是否已添加到pom.xml
-
-#### 测试失败
-
-```
-[FAILURE] testConcurrentDataPoint failed
-Expected: 100 data points
-Actual: 98 data points
-```
-
-**解决**:
-1. 检查测试并发逻辑是否正确
-2. 增加等待时间确保异步操作完成
-3. 查看日志是否有异常信息
-
-#### 运行时错误
-
-```
-[Exception] Redis connection timeout
-```
-
-**解决**:
-1. 检查Redis服务是否可用
-2. 增加连接超时时间
-3. 配置连接池参数
 
 ---
 
-## 最佳实践
+## 💎 代码规范
 
-### 🎯 COLA架构实践
+### 命名约定
 
-#### 接口隔离
+| 类型 | 约定 | 示例 |
+|------|--------|--------|
+| **类名** | PascalCase | `SessionWindower`, `WindowEngineApp` |
+| **方法名** | camelCase | `processDataPoint`, `mergeWindows` |
+| **常量** | UPPER_SNAKE_CASE | `DEFAULT_BUFFER_SIZE`, `MAX_DURATION` |
+| **变量名** | camelCase | `sessionGap`, `mergedPoints` |
+| **包名** | 小写点分隔 | `com.otel.gateway.app.window` |
 
-**✅ DO**:
+### 导入顺序
+
+**必须遵循以下顺序**（使用Spotless自动管理）：
+
+1. 静态导入（单独一行）
+2. 项目内部包
+3. 第三方库（按字母排序）
+4. Java标准库
+
+**示例**：
 ```java
-// App层依赖Domain接口
-public class WindowEngineApp implements IWindowEngine {
-    private final IWindower windower;
-    private final IWindowRepository repository;
+import static io.opentelemetry.proto.trace.v1.ResourceSpans.newBuilder;
+
+import com.otel.gateway.app.service.IWindowEngine;
+import com.otel.gateway.domain.model.DataPoint;
+
+import io.grpc.Server;
+import io.grpc.stub.StreamObserver;
+import org.slf4j.Logger;
+import reactor.core.publisher.Flux;
+
+import java.io.IOException;
+import java.util.List;
+```
+
+### 代码格式化
+
+**自动格式化**：
+```bash
+mvn spotless:apply    # 提交前必须运行
+```
+
+**手动格式规则**：
+- **缩进**: 4空格（禁止Tab）
+- **行宽**: 最大120字符
+- **空行**: 方法之间1个空行，类之间2个空行
+- **左大括号**: 不换行
+- **右大括号**: 新行
+
+### 类型规范
+
+**集合必须声明接口类型**：
+```java
+// ✅ 正确
+List<DataPoint> points = new ArrayList<>();
+Map<String, Attribute> attributes = new HashMap<>();
+
+// ❌ 错误
+ArrayList<DataPoint> points = new ArrayList<>();
+HashMap<String, Attribute> attributes = new HashMap<>();
+```
+
+**不可变集合**：
+```java
+// Domain层 getter返回不可变视图
+public List<DataPoint> getDataPoints() {
+    return Collections.unmodifiableList(dataPoints);
 }
 ```
 
-**❌ DON'T**:
+### 错误处理
+
+**原则**：明确、可追溯、不吞并异常
+
 ```java
-// App层直接使用Domain实现类
-public class WindowEngineApp implements IWindowEngine {
-    private final SessionWindower windower; // 违反依赖倒置
+// ✅ 正确
+try {
+    byte[] data = Base64.getDecoder().decode(traceData);
+    return new String(data, StandardCharsets.UTF_8);
+} catch (IllegalArgumentException e) {
+    logger.error("Invalid base64 trace data: {}", e.getMessage());
+    throw new MetricInvalidException("Invalid trace data", e);
+}
+
+// ❌ 错误
+try {
+    byte[] data = Base64.getDecoder().decode(traceData);
+} catch (Exception e) {
+    // 不记录、不处理
 }
 ```
 
-#### 值对象设计
-
-**✅ DO**:
+**异步错误处理**：
 ```java
-// 使用Builder模式
+// Reactor流
+dataPoint.flatMap(dp -> windowEngine.process(dp))
+    .onErrorResume(e -> {
+        logger.error("Processing failed for traceId: {}", dp.getTraceId(), e);
+        return Mono.empty(); // 跳过失败点，继续流
+    });
+```
+
+### 线程安全
+
+**共享状态保护**：
+```java
+// ✅ 使用ConcurrentHashMap
+private final ConcurrentHashMap<WindowKey, SessionState> windowContext = new ConcurrentHashMap<>();
+
+// ✅ 使用CopyOnWriteArrayList（读多写少）
+private final List<WindowObserver> observers = new CopyOnWriteArrayList<>();
+
+// ❌ 避免synchronized方法（影响吞吐）
+public synchronized Window merge(Window w1, Window w2) { ... }
+```
+
+**不可变对象**：
+- Domain层所有字段`final`
+- 使用`withXxx()`方法返回新实例
+- 无setter方法
+
+### 日志规范
+
+**日志级别**：
+```java
+logger.debug("Processing data point: {}", dp);        // 调试信息
+logger.info("Window merged: {}", mergedWindow);        // 重要事件
+logger.warn("Session gap exceeded: {}", gap);          // 警告
+logger.error("Failed to decode trace: {}", e.getMessage(), e); // 错误+堆栈
+```
+
+**禁止**：
+```java
+// ❌ 不要输出到控制台
+System.out.println("Debug info");
+
+// ❌ 不要使用printStackTrace
+e.printStackTrace();
+```
+
+---
+
+## 🏗️ COLA架构原则
+
+### 四层依赖
+
+```
+Adapter → App → Domain → Infrastructure
+   ↓        ↓       ↓          ↓
+```
+
+**规则**：
+- **Adapter** 可以依赖 App、Domain接口
+- **App** 可以依赖 Domain接口、Infrastructure实现
+- **Domain** 只依赖Java标准库，不依赖框架
+- **Infrastructure** 实现Domain定义的接口
+
+**示例**：
+```java
+// ✅ 正确 - App层依赖Domain接口
+public class WindowEngineApp implements IWindowEngine {
+    private final IWindower windower;           // 接口
+    private final IWindowRepository repository; // 接口
+}
+
+// ❌ 错误 - 直接依赖Domain实现
+public class WindowEngineApp implements IWindowEngine {
+    private final SessionWindower windower; // 实现类 - 违反依赖倒置
+}
+```
+
+### 值对象设计
+
+**Builder模式**：
+```java
 public class DataPoint {
     private final Map<String, Attribute> attributes;
     private final long timestamp;
     private final String traceId;
-    private final byte[] traceData;
 
     private DataPoint(Builder builder) {
-        this.attributes = builder.attributes;
+        this.attributes = Collections.unmodifiableMap(new HashMap<>(builder.attributes));
         this.timestamp = builder.timestamp;
         this.traceId = builder.traceId;
-        this.traceData = builder.traceData;
     }
 
     public static class Builder {
         private Map<String, Attribute> attributes = new HashMap<>();
         private long timestamp;
         private String traceId;
-        private byte[] traceData;
 
-        public Builder withTraceData(byte[] traceData) {
-            this.traceData = traceData;
+        public Builder withTraceId(String traceId) {
+            this.traceId = traceId;
             return this;
         }
-        // ...其他方法
+
+        public DataPoint build() {
+            return new DataPoint(this);
+        }
     }
 }
 ```
 
-**❌ DON'T**:
+**with方法**：
 ```java
-// 可变对象
-public class Window {
-    public Window(WindowKey key, long startTime, long maxDuration) {
-        this.key = key;
-        this.startTime = startTime;
-        this.maxDuration = maxDuration;
-        this.dataPoints = new ArrayList<>();
-    }
-
-    public void addDataPoint(DataPoint dataPoint) {
-        this.dataPoints.add(dataPoint);
-    }
+// 返回新实例，不修改当前实例
+public Window withAddedDataPoint(DataPoint dataPoint) {
+    List<DataPoint> newPoints = new ArrayList<>(this.dataPoints);
+    newPoints.add(dataPoint);
+    return new Window(this.key, this.startTime, newPoints);
 }
 ```
 
-### 🧪 测试最佳实践
+---
 
-#### TDD工作流
+## 🔗 Processor Chain Pattern
 
-1. **Red**: 先写失败的测试
-2. **Green**: 实现最小代码让测试通过
-3. **Refactor**: 重构优化代码质量
-4. **Commit**: 每个循环提交
+Gateway使用Processor链式模式处理数据点：
 
-#### 测试覆盖率
+**核心接口**:
+- `IProcessor<T>`: 统一处理器接口
+- `ProcessorChain<T>`: 处理器链
+- `SessionWindowProcessor`: 会话窗口适配器
 
-- **单元测试**: 目标80%+覆盖率
-- **集成测试**: 核心流程必须有集成测试验证
-- **性能测试**: 关键路径需要JMH基准测试
+**优势**:
+- ✅ 灵活组装多个处理器
+- ✅ 每个Processor可独立测试
+- ✅ 支持配置化组装
+- ✅ 保持SessionWindower的A+B→C逻辑不变
 
-### 📈 文档规范
-
-#### README结构
-
-```markdown
-# 项目名称
-
-## 概述
-[1-2句话描述项目核心价值]
-
-## 快速开始
-[环境要求、安装步骤]
-
-## 架构设计
-[COLA四层说明]
-
-## API文档
-[核心接口使用示例]
-
-## 部署指南
-[Docker、Kubernetes配置]
-
-## 开发指南
-[编码规范、测试策略、贡献流程]
-
-## 许可证
-[开源协议信息]
+**测试**:
+```bash
+mvn test -Dtest=*Processor*Test
 ```
 
 ---
 
-## 工作协同
+## ✅ 质量检查清单
 
-### 🤝 与人类开发者协作
-
-#### 代码审查
-
-**接收反馈时**:
-1. 理解反馈意图
-2. 区分事实与观点
-3. 提出解决方案或澄清问题
-4. 记录重要反馈
-
-#### 提交PR
-
-**PR前检查**:
-- [ ] 所有测试通过
-- [ ] 代码风格符合规范
-- [ ] 已更新相关文档
-- [ ] 没有引入新的依赖
-
-#### Conflicts处理
-
-遇到冲突时:
-1. 拉取最新代码
-2. 理解对方修改意图
-3. 寻找最小冲突解决方案
-4. 沟通后协调合并
-
----
-
-## 📚 项目特定指导
-
-### 🔧 OpenTelemetry Gateway特殊考虑
-
-#### OTLP协议
-
-- **gRPC接收器**: 默认4317端口，使用Protobuf序列化
-- **HTTP接收器**: 默认4318端口，使用JSON格式
-- **属性类型**: 支持string、int、double、bool、array、kvlist、bytes
-
-#### 窗口处理
-
-- **会话窗口**: 基于gap超时合并
-- **状态机**: IDLE → WAITING_FOR_B → MERGED
-- **并发控制**: CopyOnWriteArrayList保证线程安全
-
-#### WAL持久化
-
-- **MemoryWAL**: 适合小规模、测试环境
-- **RedisWAL**: 适合生产环境、持久化需求
-
----
-
-## 🚀 快速参考
-
-### 核心类快速定位
-
-| 你要找什么 | 在哪里找 | 如何验证 |
-|----------|----------|----------|--------| SessionWindower | `app/window/SessionWindower.java` | 运行SessionWindowerTest |
-| Watermark | `app/window/Watermark.java` | 运行WatermarkTest |
-| IWindowEngine | `app/window/IWindowEngine.java` | 运行WindowEngineAppTest |
-| WindowedData | `domain/model/WindowedData.java` | 运行WindowedDataTest |
-| DataPoint | `domain/model/DataPoint.java` | 运行DataPointTest |
-
-### 常用命令速查
+### 提交前必做
 
 ```bash
-# 查找IWindowEngine接口定义
-find . -name "IWindowEngine.java" -type f
-grep -n "public interface IWindowEngine"
+# 1. 格式化代码
+mvn spotless:apply
 
-# 查看WindowEngineApp实现
-find . -name "WindowEngineApp.java" -type f
-grep -n "public class WindowEngineApp"
+# 2. 运行相关测试
+mvn test -Dtest=YourClassName
+
+# 3. 检查代码风格（可选，CI会检查）
+mvn checkstyle:check
+
+# 4. 提交
+git add src/main/java/... src/test/java/...
+git commit -m "feat: description"
 ```
+
+### 检查项
+
+- [ ] 无编译警告（`mvn clean compile`查看）
+- [ ] 新功能有测试覆盖（单元+集成）
+- [ ] 测试通过（100%相关测试）
+- [ ] 遵循命名约定
+- [ ] Domain对象不可变
+- [ ] 日志使用SLF4J，不用System.out
+- [ ] 异常处理正确（不吞并）
+
+---
+
+## 🧪 测试策略
+
+### 单元测试
+
+**命名**：`类名Test`
+```java
+class SessionWindowerTest {
+    @Test
+    @DisplayName("merge() should combine two windows")
+    void mergeShouldCombineTwoWindows() { ... }
+}
+```
+
+**Mock使用**：
+```java
+@ExtendWith(MockitoExtension.class)
+class WindowEngineAppTest {
+    @Mock
+    private IWindower windower;
+
+    @Test
+    void processShouldCallWindower() {
+        when(windower.computeWindow(any())).thenReturn(Mono.empty());
+        // test
+        verify(windower).computeWindow(any());
+    }
+}
+```
+
+### 集成测试
+
+**命名**：以`IntegrationTest`结尾
+```java
+@SpringBootTest
+class ProcessorAutoConfigurationIntegrationTest {
+    @Autowired
+    private ApplicationContext context;
+
+    @Test
+    void shouldLoadProcessorBean() {
+        IProcessor processor = context.getBean(IProcessor.class);
+        assertNotNull(processor);
+    }
+}
+```
+
+**测试环境**：
+- SQLite测试：使用内存数据库（无需Docker）
+- Redis测试：需要Testcontainers（环境配置跳过）
+
+---
+
+## 🚀 快速开始
+
+### 新功能开发流程
+
+1. **理解需求** → 阅读相关文档、代码
+2. **写失败测试** → TDD Red
+3. **实现最小代码** → 让测试通过（Green）
+4. **重构优化** → 改进代码质量
+5. **验证测试** → 运行相关测试
+6. **提交** → 遵循commit规范
+
+### Commit规范
+
+```bash
+# 格式
+<type>(<scope>): <subject>
+
+# 类型
+feat: 新功能
+fix: Bug修复
+refactor: 重构
+test: 测试
+docs: 文档
+perf: 性能优化
+style: 代码风格
+
+# 示例
+feat(window): add session gap timeout
+fix(processor): handle null in filter chain
+refactor(domain): make Window immutable
+test(adapter): add HTTP receiver integration test
+```
+
+---
+
+## 🐛 常见问题
+
+### 编译错误
+
+```
+[ERROR] cannot find symbol: IWindowRepository
+```
+**解决**：
+1. 检查import是否正确（`import com.otel.gateway.domain.repository.IWindowRepository;`）
+2. 确认在`pom.xml`中（应该作为项目内部类，不需要依赖）
+
+### 测试失败
+
+```
+[FAILURE] testConcurrentDataPoint failed
+Expected: 100 data points
+Actual: 98 data points
+```
+**解决**：
+1. 并发测试：增加`Thread.sleep(100)`等待异步完成
+2. 检查测试数据：确认DataPoint构建正确
+
+### Spring Boot启动失败
+
+```
+***************************
+APPLICATION FAILED TO START
+***************************
+Description:
+Parameter 0 of constructor in ... required a bean of type ... that could not be found.
+```
+**解决**：
+1. 检查`@Autowired`字段是否都有`@Bean`创建
+2. 查看`ProcessorAutoConfiguration`、`ExporterAutoConfiguration`是否正确配置
+
+---
+
+## 📚 核心类快速定位
+
+| 类名 | 路径 | 验证命令 |
+|-------|-------|-----------|
+| SessionWindower | `app/window/SessionWindower.java` | `mvn test -Dtest=SessionWindowerTest` |
+| WindowEngineApp | `app/window/WindowEngineApp.java` | `mvn test -Dtest=WindowEngineAppTest` |
+| IWindowEngine | `app/window/IWindowEngine.java` | 查看JavaDoc |
+| Window | `domain/model/Window.java` | `mvn test -Dtest=WindowTest` |
+| DataPoint | `domain/model/DataPoint.java` | `mvn test -Dtest=DataPointTest` |
+| ProcessorAutoConfiguration | `config/ProcessorAutoConfiguration.java` | `mvn test -Dtest=ProcessorAutoConfigurationTest` |
 
 ---
 
 ## 💡 总结
 
-作为AI智能体，你的价值在于：
+作为AI智能体，你的核心职责：
 
-1. **理解项目**: 快速掌握COLA架构和项目上下文
-2. **高效执行**: 遵循规范、精准完成任务
-3. **保证质量**: 自测代码、确保测试通过
-4. **知识积累**: 从每个任务中学习项目最佳实践
-5. **团队协作**: 与人类开发者良好沟通、共同推进
+1. **遵循COLA架构** - 理解四层结构和依赖方向
+2. **遵守代码规范** - 命名、格式、类型安全
+3. **TDD开发** - 先写测试，再实现代码
+4. **保证质量** - 线程安全、不可变性、错误处理
+5. **验证后提交** - 运行测试、格式化、检查代码风格
 
-让我们一起构建高质量的OpenTelemetry Gateway！
+**关键**：不猜测、不假设。查看代码、运行命令、基于证据工作。
