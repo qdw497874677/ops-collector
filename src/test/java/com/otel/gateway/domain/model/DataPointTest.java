@@ -69,19 +69,38 @@ class DataPointTest {
         DataPoint dataPoint = new DataPoint.Builder()
             .traceData(originalData)
             .build();
-    
-        // Direct access - should not be modified
-        byte[] directAccess = dataPoint.getTraceData();
-        directAccess[0] = 'X'; // This modifies the internal state (but shouldn't)
-    
-        // Safe copy
+
+        // getTraceData() returns a copy - modifying it doesn't affect DataPoint
+        byte[] firstAccess = dataPoint.getTraceData();
+        firstAccess[0] = 'X';
+
+        // Second access returns a new copy with original data
+        byte[] secondAccess = dataPoint.getTraceData();
+        assertEquals('t', secondAccess[0]);
+
+        // Safe copy also returns a copy
         byte[] safeCopy = dataPoint.getTraceDataCopy();
-        safeCopy[0] = 'Y'; // This is safe
-    
-        // Direct access returns same reference on subsequent calls
-        assertSame(directAccess, dataPoint.getTraceData());
-    
-        // Safe copy is different from internal array
+        safeCopy[0] = 'Y';
+
+        // Both methods return copies, different from internal array
+        assertNotSame(firstAccess, secondAccess);
         assertNotSame(safeCopy, dataPoint.getTraceData());
+    }
+    
+    @Test
+    void testDataPointImmutability() {
+        byte[] originalData = new byte[]{1, 2, 3, 4, 5};
+        DataPoint dataPoint = DataPoint.builder()
+            .attributes(Map.of())
+            .timestamp(1000L)
+            .traceData(originalData)
+            .build();
+
+        byte[] retrievedData = dataPoint.getTraceData();
+        retrievedData[0] = 99; // Try to modify
+
+        // Should NOT affect the original DataPoint
+        assertNotEquals(99, dataPoint.getTraceData()[0]);
+        assertEquals(1, dataPoint.getTraceData()[0]);
     }
 }

@@ -3,6 +3,7 @@ package com.otel.gateway.domain.model;
 import java.util.Map;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Arrays;
 
 public final class DataPoint {
     
@@ -26,11 +27,10 @@ public final class DataPoint {
     
     /**
      * Get trace data.
-     * Note: Returns internal array directly - DO NOT MODIFY.
-     * For safety, clone the array: byte[] copy = Arrays.copyOf(dataPoint.getTraceData(), length);
+     * Returns a defensive copy to preserve immutability.
      */
     public byte[] getTraceData() {
-        return this.traceData;
+        return Arrays.copyOf(this.traceData, this.traceData.length);
     }
 
     /**
