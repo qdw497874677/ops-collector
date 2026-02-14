@@ -1,5 +1,8 @@
 package com.otel.gateway.app.window;
 
+import com.otel.gateway.app.processor.IProcessor;
+import com.otel.gateway.app.processor.ProcessorChain;
+import com.otel.gateway.app.processor.SessionWindowProcessor;
 import com.otel.gateway.app.service.IExporter;
 import com.otel.gateway.domain.model.DataPoint;
 import com.otel.gateway.domain.model.Window;
@@ -19,7 +22,10 @@ import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -91,7 +97,7 @@ class WindowEngineAppTest {
 
     @Test
     void testProcessWithNullStream() {
-        assertThrows(IllegalArgumentException.class, () -> engine.process(null));
+        assertThrows(IllegalArgumentException.class, () -> engine.process((Flux<DataPoint>) null));
     }
 
     @Test
@@ -290,6 +296,78 @@ class WindowEngineAppTest {
             .timestamp(timestamp)
             .traceData(traceData.getBytes())
             .attributes(attributes)
+            .build();
+    }
+
+    @Test
+    void shouldAcceptProcessorChain() {
+        IWindower mockWindower = mock(IWindower.class);
+        lenient().when(mockWindower.assign(any()))
+            .thenReturn(Collections.emptySet());
+        
+        IProcessor<DataPoint> chain = new ProcessorChain<>(
+            List.of(new SessionWindowProcessor(mockWindower))
+        );
+        
+        WindowEngineApp app = new WindowEngineApp(chain);
+        
+        assertNotNull(app, "WindowEngineApp should be created");
+    }
+
+    @Test
+    void processShouldDelegateToProcessorChain() {
+        IProcessor<DataPoint> mockProcessor = mock(IProcessor.class);
+        DataPoint testData = createTestDataPoint();
+        
+        when(mockProcessor.process(any()))
+            .thenReturn(Mono.empty());
+        
+        WindowEngineApp app = new WindowEngineApp(mockProcessor);
+        
+        Mono<Void> result = app.process(testData);
+        
+        assertNotNull(result, "Process should return Mono");
+        result.block();
+        
+        verify(mockProcessor, times(1)).process(eq(testData));
+    }
+
+    @Test
+    void processWithProcessorChainShouldWork() {
+        IWindower mockWindower = mock(IWindower.class);
+        DataPoint testData = createTestDataPoint();
+        WindowKey key = new WindowKey("session:test-trace-123");
+        Window window = new Window(key, testData.getTimestamp(), null);
+        
+        when(mockWindower.assign(any()))
+            .thenReturn(Set.of(window));
+        
+        IProcessor<DataPoint> chain = new ProcessorChain<>(
+            List.of(new SessionWindowProcessor(mockWindower))
+        );
+        
+        WindowEngineApp app = new WindowEngineApp(chain);
+        
+        Mono<Void> result = app.process(testData);
+        
+        assertNotNull(result, "Process should return Mono");
+        assertDoesNotThrow(() -> result.block());
+        
+        verify(mockWindower, times(1)).assign(eq(testData));
+    }
+
+    @Test
+    void constructorShouldRejectNullProcessor() {
+        assertThrows(IllegalArgumentException.class, () -> new WindowEngineApp(null));
+    }
+
+    private DataPoint createTestDataPoint() {
+        Map<String, String> attrs = new HashMap<>();
+        attrs.put("trace_id", "test-trace-123");
+        return DataPoint.builder()
+            .timestamp(Instant.now().toEpochMilli())
+            .attributes(attrs)
+            .traceData("test-trace-123".getBytes())
             .build();
     }
 

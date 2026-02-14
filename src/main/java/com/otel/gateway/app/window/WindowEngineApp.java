@@ -1,7 +1,7 @@
 package com.otel.gateway.app.window;
 
+import com.otel.gateway.app.processor.IProcessor;
 import com.otel.gateway.app.service.IExporter;
-import com.otel.gateway.app.service.IProcessor;
 import com.otel.gateway.app.service.IWindowEngine;
 import com.otel.gateway.domain.model.DataPoint;
 import com.otel.gateway.domain.model.Window;
@@ -58,24 +58,39 @@ public class WindowEngineApp implements IWindowEngine {
 
     /** 窗口分配策略. */
     private final IWindower windower;
-    /** 水位线用于处理延迟数据. */
     private final Watermark watermark;
-    /** 窗口状态持久化仓储. */
     private final IWindowRepository repository;
-    /** 数据导出器. */
     private final IExporter exporter;
-    /** 数据预处理器. */
-    private final IProcessor processor;
-    /** 窗口上下文映射表. */
+    private final com.otel.gateway.app.service.IProcessor processor;
     private final ConcurrentHashMap<WindowKey, WindowContext> windowContexts;
-    /** 关闭标志. */
     private final AtomicBoolean isShutdown;
-    /** 清理调度器. */
     private final ScheduledExecutorService cleanupScheduler;
-    /** 清理间隔（分钟）. */
+    private final IProcessor<DataPoint> processorChain;
     private static final long CLEANUP_INTERVAL_MINUTES = 1;
-    /** 最大非活跃时间（分钟）. */
     private static final long MAX_INACTIVE_MINUTES = 5;
+    
+    /**
+     * Constructs a WindowEngineApp with a processor chain.
+     *
+     * @param processorChain the processor chain for processing data points
+     * @throws IllegalArgumentException if processorChain is null
+     */
+    public WindowEngineApp(IProcessor<DataPoint> processorChain) {
+        if (processorChain == null) {
+            throw new IllegalArgumentException("processorChain cannot be null");
+        }
+        this.processorChain = processorChain;
+        this.windower = null;
+        this.watermark = null;
+        this.repository = null;
+        this.exporter = null;
+        this.processor = null;
+        this.windowContexts = null;
+        this.isShutdown = new AtomicBoolean(false);
+        this.cleanupScheduler = null;
+        
+        log.info("WindowEngineApp initialized with processor chain");
+    }
 
     /**
      * Constructs a WindowEngineApp with required dependencies.
@@ -87,7 +102,7 @@ public class WindowEngineApp implements IWindowEngine {
      * @param processor the processor for data preprocessing (optional, can be null)
      * @throws IllegalArgumentException if any required parameter is null
      */
-    public WindowEngineApp(IWindower windower, Watermark watermark, IWindowRepository repository, IExporter exporter, IProcessor processor) {
+    public WindowEngineApp(IWindower windower, Watermark watermark, IWindowRepository repository, IExporter exporter, com.otel.gateway.app.service.IProcessor processor) {
         if (windower == null) {
             throw new IllegalArgumentException("windower cannot be null");
         }
@@ -103,6 +118,7 @@ public class WindowEngineApp implements IWindowEngine {
         this.repository = repository;
         this.exporter = exporter;
         this.processor = processor;
+        this.processorChain = null;
         this.windowContexts = new ConcurrentHashMap<>();
         this.isShutdown = new AtomicBoolean(false);
         this.cleanupScheduler = new ScheduledThreadPoolExecutor(1);
@@ -114,6 +130,29 @@ public class WindowEngineApp implements IWindowEngine {
         log.info("WindowEngineApp initialized with {} restored window contexts, exporter: {}, processor: {}", 
             windowContexts.size(), exporter != null ? exporter.getName() : "none", 
             processor != null ? processor.getClass().getSimpleName() : "none");
+    }
+
+    
+    /**
+     * Process a single data point through the processor chain.
+     *
+     * @param dataPoint Input data point
+     * @return Completion signal
+     * @throws IllegalArgumentException if dataPoint is null or processorChain is not configured
+     */
+    public Mono<Void> process(DataPoint dataPoint) {
+        if (dataPoint == null) {
+            throw new IllegalArgumentException("dataPoint cannot be null");
+        }
+        if (processorChain == null) {
+            throw new IllegalStateException("processorChain not configured. Use the processor chain constructor.");
+        }
+        
+        log.debug("Processing data point: {}", dataPoint);
+        
+        return processorChain.process(dataPoint)
+            .then()
+            .doOnError(e -> log.error("Failed to process data point: {}", dataPoint, e));
     }
 
     @Override
