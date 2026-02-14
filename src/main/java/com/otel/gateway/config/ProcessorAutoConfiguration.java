@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +31,7 @@ public class ProcessorAutoConfiguration {
         List<GatewayProperties.ProcessorConfig> processors = properties.getProcessors();
         
         if (processors == null || processors.isEmpty()) {
-            return null;
+            return new ProcessorChainApp(Collections.emptyList(), false);
         }
         
         GatewayProperties.ProcessorConfig firstConfig = processors.get(0);
