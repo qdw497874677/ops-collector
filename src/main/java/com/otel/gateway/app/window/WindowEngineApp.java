@@ -17,6 +17,9 @@ import reactor.core.publisher.Mono;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -60,6 +63,9 @@ public class WindowEngineApp implements IWindowEngine {
     private final IProcessor processor;
     private final ConcurrentHashMap<WindowKey, WindowContext> windowContexts;
     private final AtomicBoolean isShutdown;
+    private final ScheduledExecutorService cleanupScheduler;
+    private static final long CLEANUP_INTERVAL_MINUTES = 1;
+    private static final long MAX_INACTIVE_MINUTES = 5;
 
     /**
      * Constructs a WindowEngineApp with required dependencies.
@@ -89,8 +95,11 @@ public class WindowEngineApp implements IWindowEngine {
         this.processor = processor;
         this.windowContexts = new ConcurrentHashMap<>();
         this.isShutdown = new AtomicBoolean(false);
+        this.cleanupScheduler = new ScheduledThreadPoolExecutor(1);
         
         restoreWindowStates();
+        
+        schedulePeriodicCleanup();
         
         log.info("WindowEngineApp initialized with {} restored window contexts, exporter: {}, processor: {}", 
             windowContexts.size(), exporter != null ? exporter.getName() : "none", 
@@ -126,6 +135,16 @@ public class WindowEngineApp implements IWindowEngine {
         return Mono.fromRunnable(() -> {
             if (isShutdown.compareAndSet(false, true)) {
                 log.info("Shutting down WindowEngineApp");
+                
+                cleanupScheduler.shutdown();
+                try {
+                    if (!cleanupScheduler.awaitTermination(5, TimeUnit.SECONDS)) {
+                        cleanupScheduler.shutdownNow();
+                    }
+                } catch (InterruptedException e) {
+                    cleanupScheduler.shutdownNow();
+                    Thread.currentThread().interrupt();
+                }
                 
                 persistAllWindowStates();
                 
@@ -165,6 +184,13 @@ public class WindowEngineApp implements IWindowEngine {
         return Flux.fromIterable(windowContexts.entrySet())
             .filter(entry -> shouldTriggerWindow(entry.getValue(), currentWatermark))
             .flatMap(entry -> triggerWindow(entry.getKey(), entry.getValue()));
+    }
+
+    /**
+     * Manually triggers cleanup of stale windows (for testing).
+     */
+    public void cleanupStaleWindowsNow() {
+        cleanupStaleWindows();
     }
 
     private void updateWatermark(DataPoint data) {
@@ -310,5 +336,52 @@ public class WindowEngineApp implements IWindowEngine {
             }
         }
         windowContexts.clear();
+    }
+
+    /**
+     * Schedules periodic cleanup of stale windows.
+     */
+    private void schedulePeriodicCleanup() {
+        cleanupScheduler.scheduleAtFixedRate(
+            this::cleanupStaleWindows,
+            CLEANUP_INTERVAL_MINUTES,
+            CLEANUP_INTERVAL_MINUTES,
+            TimeUnit.MINUTES
+        );
+        log.debug("Scheduled stale window cleanup every {} minutes", CLEANUP_INTERVAL_MINUTES);
+    }
+
+    /**
+     * Cleans up stale windows that have been inactive for too long.
+     * 
+     * <p>Stale windows are defined as windows that have not been updated
+     * in the last MAX_INACTIVE_MINUTES. This prevents memory leaks from
+     * windows that never trigger.</p>
+     */
+    private void cleanupStaleWindows() {
+        if (isShutdown.get()) {
+            return;
+        }
+        
+        long threshold = System.currentTimeMillis() - TimeUnit.MINUTES.toMillis(MAX_INACTIVE_MINUTES);
+        int beforeSize = windowContexts.size();
+        
+        windowContexts.entrySet().removeIf(entry -> {
+            WindowContext ctx = entry.getValue();
+            synchronized (ctx) {
+                boolean isStale = ctx.getLastUpdate() < threshold;
+                if (isStale) {
+                    log.debug("Removing stale window: {} (lastUpdate: {})", 
+                        entry.getKey(), ctx.getLastUpdate());
+                    repository.delete(entry.getKey());
+                }
+                return isStale;
+            }
+        });
+        
+        int afterSize = windowContexts.size();
+        if (beforeSize != afterSize) {
+            log.info("Cleaned up {} stale windows, active: {}", beforeSize - afterSize, afterSize);
+        }
     }
 }

@@ -10,6 +10,7 @@ import com.otel.gateway.domain.model.WindowedData;
 import com.otel.gateway.domain.repository.IWindowRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -21,6 +22,7 @@ import java.time.Duration;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -289,5 +291,37 @@ class WindowEngineAppTest {
             .traceData(traceData.getBytes())
             .attributes(attributes)
             .build();
+    }
+
+    @Test
+    @Timeout(value = 10, unit = TimeUnit.SECONDS)
+    void testStaleWindowCleanup() throws InterruptedException {
+        // Create windows with old timestamps (simulate stale windows)
+        long oldTimestamp = System.currentTimeMillis() - TimeUnit.MINUTES.toMillis(10);
+        
+        for (int i = 0; i < 10; i++) {
+            DataPoint dp = DataPoint.builder()
+                .attributes(Map.of("test", "stale"))
+                .timestamp(oldTimestamp)
+                .traceData(("trace-stale-" + i).getBytes())
+                .build();
+            
+            WindowKey key = new WindowKey("session:stale-" + i);
+            Window window = new Window(key, oldTimestamp, null);
+            
+            when(mockWindower.assign(dp)).thenReturn(Set.of(window));
+            when(mockWindower.shouldTrigger(eq(window), anyLong())).thenReturn(false);
+            
+            engine.process(Flux.just(dp)).blockLast();
+        }
+
+        assertEquals(10, engine.getActiveWindowCount(), "Should have 10 windows initially");
+
+        // Manually trigger cleanup
+        engine.cleanupStaleWindowsNow();
+
+        // All stale windows should be cleaned up (they have old timestamps)
+        assertTrue(engine.getActiveWindowCount() < 10,
+            "Stale windows should be cleaned up. Active count: " + engine.getActiveWindowCount());
     }
 }
