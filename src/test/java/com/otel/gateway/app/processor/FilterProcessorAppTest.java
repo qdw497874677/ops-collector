@@ -542,4 +542,191 @@ class FilterProcessorAppTest {
             })
             .verifyComplete();
     }
+
+    @Test
+    @DisplayName("should support greater than operator")
+    void testGreaterThanOperator() {
+        Map<String, Object> config = Map.of("expression", "attributes['count'] > '5'");
+        GatewayProperties.ProcessorConfig processorConfig = new GatewayProperties.ProcessorConfig();
+        processorConfig.setConfig(config);
+
+        FilterProcessorApp filter = new FilterProcessorApp(processorConfig);
+
+        Map<String, String> attrs = new HashMap<>();
+        attrs.put("count", "10");
+        DataPoint dp = DataPoint.builder()
+            .timestamp(1000L)
+            .attributes(attrs)
+            .build();
+
+        boolean result = filter.getPredicate().test(dp);
+
+        assertTrue(result);
+    }
+
+    @Test
+    @DisplayName("should support less than operator")
+    void testLessThanOperator() {
+        Map<String, Object> config = Map.of("expression", "attributes['count'] < '5'");
+        GatewayProperties.ProcessorConfig processorConfig = new GatewayProperties.ProcessorConfig();
+        processorConfig.setConfig(config);
+
+        FilterProcessorApp filter = new FilterProcessorApp(processorConfig);
+
+        Map<String, String> attrs = new HashMap<>();
+        attrs.put("count", "3");
+        DataPoint dp = DataPoint.builder()
+            .timestamp(2000L)
+            .attributes(attrs)
+            .build();
+
+        assertTrue(filter.getPredicate().test(dp));
+    }
+
+    @Test
+    @DisplayName("should support greater than or equal operator")
+    void testGreaterThanOrEqualOperator() {
+        Map<String, Object> config = Map.of("expression", "attributes['status'] >= '400'");
+        GatewayProperties.ProcessorConfig processorConfig = new GatewayProperties.ProcessorConfig();
+        processorConfig.setConfig(config);
+
+        FilterProcessorApp filter = new FilterProcessorApp(processorConfig);
+
+        Map<String, String> attrs = new HashMap<>();
+        attrs.put("status", "400");
+        DataPoint dp = DataPoint.builder()
+            .timestamp(3000L)
+            .attributes(attrs)
+            .build();
+
+        assertTrue(filter.getPredicate().test(dp));
+    }
+
+    @Test
+    @DisplayName("should support less than or equal operator")
+    void testLessThanOrEqualOperator() {
+        Map<String, Object> config = Map.of("expression", "attributes['status'] <= '200'");
+        GatewayProperties.ProcessorConfig processorConfig = new GatewayProperties.ProcessorConfig();
+        processorConfig.setConfig(config);
+
+        FilterProcessorApp filter = new FilterProcessorApp(processorConfig);
+
+        Map<String, String> attrs = new HashMap<>();
+        attrs.put("status", "200");
+        DataPoint dp = DataPoint.builder()
+            .timestamp(4000L)
+            .attributes(attrs)
+            .build();
+
+        assertTrue(filter.getPredicate().test(dp));
+    }
+
+    @Test
+    @DisplayName("should support not equal operator")
+    void testNotEqualOperator() {
+        Map<String, Object> config = Map.of("expression", "attributes['env'] != 'dev'");
+        GatewayProperties.ProcessorConfig processorConfig = new GatewayProperties.ProcessorConfig();
+        processorConfig.setConfig(config);
+
+        FilterProcessorApp filter = new FilterProcessorApp(processorConfig);
+
+        Map<String, String> attrs = new HashMap<>();
+        attrs.put("env", "prod");
+        DataPoint dp = DataPoint.builder()
+            .timestamp(5000L)
+            .attributes(attrs)
+            .build();
+
+        assertTrue(filter.getPredicate().test(dp));
+    }
+
+    @Test
+    @DisplayName("should support compound expression with AND")
+    void testCompoundExpressionWithAND() {
+        Map<String, Object> config = Map.of(
+            "expression",
+            "attributes['service.name'] == 'api' && attributes['env'] == 'prod'"
+        );
+        GatewayProperties.ProcessorConfig processorConfig = new GatewayProperties.ProcessorConfig();
+        processorConfig.setConfig(config);
+
+        FilterProcessorApp filter = new FilterProcessorApp(processorConfig);
+
+        Map<String, String> attrs = new HashMap<>();
+        attrs.put("service.name", "api");
+        attrs.put("env", "prod");
+        DataPoint dp = DataPoint.builder()
+            .timestamp(6000L)
+            .attributes(attrs)
+            .build();
+
+        assertTrue(filter.getPredicate().test(dp));
+    }
+
+    @Test
+    @DisplayName("should support compound expression with OR")
+    void testCompoundExpressionWithOR() {
+        Map<String, Object> config = Map.of(
+            "expression",
+            "attributes['env'] == 'dev' || attributes['env'] == 'staging'"
+        );
+        GatewayProperties.ProcessorConfig processorConfig = new GatewayProperties.ProcessorConfig();
+        processorConfig.setConfig(config);
+
+        FilterProcessorApp filter = new FilterProcessorApp(processorConfig);
+
+        Map<String, String> attrs = new HashMap<>();
+        attrs.put("env", "staging");
+        DataPoint dp = DataPoint.builder()
+            .timestamp(7000L)
+            .attributes(attrs)
+            .build();
+
+        assertTrue(filter.getPredicate().test(dp));
+    }
+
+    @Test
+    @DisplayName("should fail compound expression when one condition is false (AND)")
+    void testCompoundExpressionWithANDFail() {
+        Map<String, Object> config = Map.of(
+            "expression",
+            "attributes['service.name'] == 'api' && attributes['env'] == 'prod'"
+        );
+        GatewayProperties.ProcessorConfig processorConfig = new GatewayProperties.ProcessorConfig();
+        processorConfig.setConfig(config);
+
+        FilterProcessorApp filter = new FilterProcessorApp(processorConfig);
+
+        Map<String, String> attrs = new HashMap<>();
+        attrs.put("service.name", "api");
+        attrs.put("env", "dev");
+        DataPoint dp = DataPoint.builder()
+            .timestamp(8000L)
+            .attributes(attrs)
+            .build();
+
+        assertFalse(filter.getPredicate().test(dp));
+    }
+
+    @Test
+    @DisplayName("should pass compound expression when one condition is true (OR)")
+    void testCompoundExpressionWithORPass() {
+        Map<String, Object> config = Map.of(
+            "expression",
+            "attributes['env'] == 'prod' || attributes['env'] == 'staging'"
+        );
+        GatewayProperties.ProcessorConfig processorConfig = new GatewayProperties.ProcessorConfig();
+        processorConfig.setConfig(config);
+
+        FilterProcessorApp filter = new FilterProcessorApp(processorConfig);
+
+        Map<String, String> attrs = new HashMap<>();
+        attrs.put("env", "prod");
+        DataPoint dp = DataPoint.builder()
+            .timestamp(9000L)
+            .attributes(attrs)
+            .build();
+
+        assertTrue(filter.getPredicate().test(dp));
+    }
 }

@@ -7,6 +7,8 @@ import reactor.core.publisher.Flux;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 过滤处理器
@@ -71,24 +73,97 @@ public class FilterProcessorApp implements IProcessor {
             ? config.getConfig().get("expression").toString()
             : "true";
         
-        this.predicate = dp -> {
-            if (attributeExpression == null || "true".equalsIgnoreCase(attributeExpression)) {
-                return true;
+        this.predicate = ExpressionParser.parse(attributeExpression);
+    }
+
+    private static class ExpressionParser {
+        private static final Pattern COMPARISON_PATTERN = Pattern.compile(
+            "attributes\\['([^']+)']\\s*(==|!=|>=|<=|>|<)\\s*'([^']*)'"
+        );
+
+        public static Predicate<DataPoint> parse(String expression) {
+            if (expression == null || "true".equalsIgnoreCase(expression)) {
+                return dp -> true;
             }
 
-            Map<String, String> attributes = dp.getAttributes();
-            if (attributes == null) {
-                return false;
+            String[] parts = expression.split("&&");
+            if (parts.length > 1) {
+                Predicate<DataPoint> combined = parse(parts[0].trim());
+                for (int i = 1; i < parts.length; i++) {
+                    combined = combined.and(parse(parts[i].trim()));
+                }
+                return combined;
             }
 
-            for (Map.Entry<String, String> entry : attributes.entrySet()) {
-                String fullExpression = "attributes['" + entry.getKey() + "'] == '" + entry.getValue() + "'";
-                if (attributeExpression.equals(fullExpression)) {
+            parts = expression.split("\\|\\|");
+            if (parts.length > 1) {
+                Predicate<DataPoint> combined = parse(parts[0].trim());
+                for (int i = 1; i < parts.length; i++) {
+                    combined = combined.or(parse(parts[i].trim()));
+                }
+                return combined;
+            }
+
+            Matcher matcher = COMPARISON_PATTERN.matcher(expression);
+            if (matcher.matches()) {
+                String key = matcher.group(1);
+                String operator = matcher.group(2);
+                String value = matcher.group(3);
+                return createComparisonPredicate(key, operator, value);
+            }
+
+            return dp -> {
+                if (expression == null || "true".equalsIgnoreCase(expression)) {
                     return true;
                 }
+
+                Map<String, String> attributes = dp.getAttributes();
+                if (attributes == null) {
+                    return false;
+                }
+
+                for (Map.Entry<String, String> entry : attributes.entrySet()) {
+                    String fullExpression = "attributes['" + entry.getKey() + "'] == '" + entry.getValue() + "'";
+                    if (expression.equals(fullExpression)) {
+                        return true;
+                    }
+                }
+                return false;
+            };
+        }
+
+        private static Predicate<DataPoint> createComparisonPredicate(
+                String key, String operator, String value) {
+            return dp -> {
+                Map<String, String> attributes = dp.getAttributes();
+                if (attributes == null || !attributes.containsKey(key)) {
+                    return false;
+                }
+
+                String attrValue = attributes.get(key);
+                int comparison = compareValues(attrValue, value);
+
+                return switch (operator) {
+                    case "==" -> comparison == 0;
+                    case "!=" -> comparison != 0;
+                    case ">"  -> comparison > 0;
+                    case "<"  -> comparison < 0;
+                    case ">=" -> comparison >= 0;
+                    case "<=" -> comparison <= 0;
+                    default -> throw new IllegalArgumentException("Unknown operator: " + operator);
+                };
+            };
+        }
+
+        private static int compareValues(String v1, String v2) {
+            try {
+                double n1 = Double.parseDouble(v1);
+                double n2 = Double.parseDouble(v2);
+                return Double.compare(n1, n2);
+            } catch (NumberFormatException e) {
+                return v1.compareTo(v2);
             }
-            return false;
-        };
+        }
     }
 
     /**
@@ -119,6 +194,10 @@ public class FilterProcessorApp implements IProcessor {
         config.setType("attribute-filter");
         config.setConfig(Map.of("expression", attributeExpression));
         return config;
+    }
+
+    Predicate<DataPoint> getPredicate() {
+        return predicate;
     }
 
     /**
