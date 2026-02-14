@@ -1,8 +1,9 @@
 package com.otel.gateway.domain.model;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 窗口领域模型
@@ -31,8 +32,8 @@ public class Window {
         this.key = key;
         this.startTime = startTime;
         this.dataPoints = dataPoints != null
-                ? new CopyOnWriteArrayList<>(dataPoints)
-                : new CopyOnWriteArrayList<>();
+                ? Collections.unmodifiableList(new ArrayList<>(dataPoints))
+                : Collections.emptyList();
         this.windowType = null;
     }
 
@@ -69,7 +70,7 @@ public class Window {
     /**
      * 获取数据点列表
      *
-     * <p>返回的列表是可变的，可以添加新的数据点。</p>
+     * <p>返回的列表是不可变的，任何修改尝试都会抛出异常。</p>
      *
      * @return 数据点列表
      */

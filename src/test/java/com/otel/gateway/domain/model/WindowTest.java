@@ -96,30 +96,50 @@ class WindowTest {
     }
     
     @Test
-    void testConcurrentDataPointAccess() throws Exception {
+    void testWindowImmutability() {
+        List<DataPoint> originalPoints = new ArrayList<>();
+        originalPoints.add(DataPoint.builder()
+            .timestamp(1000L)
+            .build());
+
         Window window = new Window(
-            new WindowKey("trace-1"),
+            new WindowKey("trace-span"),
             1000L,
-            new ArrayList<>()
+            originalPoints
         );
 
-        CountDownLatch latch = new CountDownLatch(1);
-        ExecutorService executor = Executors.newFixedThreadPool(10);
+        List<DataPoint> retrievedPoints = window.getDataPoints();
 
-        for (int i = 0; i < 100; i++) {
-            executor.submit(() -> {
-                try {
-                    latch.await();
-                    window.getDataPoints().add(DataPoint.builder().build());
-                } catch (Exception e) {
-                }
-            });
-        }
+        // Try to modify - should throw UnsupportedOperationException
+        assertThrows(UnsupportedOperationException.class, () -> {
+            retrievedPoints.add(DataPoint.builder()
+                .timestamp(2000L)
+                .build());
+        });
 
-        latch.countDown();
-        executor.shutdown();
-        executor.awaitTermination(5, TimeUnit.SECONDS);
+        // Original Window should remain unchanged
+        assertEquals(1, window.getDataPoints().size());
+    }
 
-        assertEquals(100, window.getDataPoints().size());
+    @Test
+    void testWindowDefensiveCopy() {
+        List<DataPoint> originalPoints = new ArrayList<>();
+        originalPoints.add(DataPoint.builder()
+            .timestamp(1000L)
+            .build());
+
+        Window window = new Window(
+            new WindowKey("trace-span"),
+            1000L,
+            originalPoints
+        );
+
+        // Modify the original list
+        originalPoints.add(DataPoint.builder()
+            .timestamp(2000L)
+            .build());
+
+        // Window should not be affected
+        assertEquals(1, window.getDataPoints().size());
     }
 }
