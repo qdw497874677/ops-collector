@@ -762,6 +762,40 @@ class SessionWindowerTest {
         assertEquals(pairCount * 2, triggeredWindow.getDataPoints().size());
     }
 
+    @Test
+    void testConcurrentDataPointAddsToSameWindow() throws InterruptedException {
+        WindowKey key = new WindowKey("test-trace-id");
+        long now = System.currentTimeMillis();
+        DataPoint dp1 = DataPoint.builder()
+            .attributes(Map.of("trace_id", "test-trace-id"))
+            .timestamp(now)
+            .build();
+
+        int threadCount = 10;
+        java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(threadCount);
+        java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newFixedThreadPool(threadCount);
+
+        for (int i = 0; i < threadCount; i++) {
+            executor.submit(() -> {
+                try {
+                    windower.assign(dp1);
+                } finally {
+                    latch.countDown();
+                }
+            });
+        }
+
+        latch.await(5, java.util.concurrent.TimeUnit.SECONDS);
+        executor.shutdown();
+
+        String sessionKey = "session:test-trace-id";
+        Window triggeredWindow = windower.triggerWindow(sessionKey, now + SESSION_GAP.toMillis() + 1000);
+        
+        assertNotNull(triggeredWindow, "Window should be triggered");
+        assertEquals(threadCount, triggeredWindow.getDataPoints().size(), 
+            "All data points should be added to the window without data loss");
+    }
+
     private DataPoint createDataPoint(long timestamp, String traceData, Map<String, String> attributes) {
         return DataPoint.builder()
             .timestamp(timestamp)

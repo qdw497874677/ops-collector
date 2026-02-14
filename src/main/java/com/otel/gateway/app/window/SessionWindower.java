@@ -167,9 +167,7 @@ public class SessionWindower implements IWindower {
             isNewSession[0] = false;
             Window existingWindow = currentState.window;
             
-            synchronized (existingWindow.getDataPoints()) {
-                existingWindow.getDataPoints().add(data);
-            }
+            existingWindow.getDataPoints().add(data);
             
             boolean isRequest = isRequest(data);
             boolean isResponse = isResponse(data);
@@ -266,13 +264,10 @@ public class SessionWindower implements IWindower {
 
     /**
      * Creates a new window for a data point.
-     * Thread-safe: synchronizes data point addition.
      */
     private Window createWindow(WindowKey key, DataPoint data) {
         Window window = new Window(key, data.getTimestamp(), null);
-        synchronized (window.getDataPoints()) {
-            window.getDataPoints().add(data);
-        }
+        window.getDataPoints().add(data);
         return window;
     }
 
