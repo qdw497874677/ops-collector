@@ -2,6 +2,7 @@ package com.otel.gateway.domain.model;
 
 import java.util.List;
 import java.util.ArrayList;
+import java.util.Collections;
 
 /**
  * 窗口状态领域模型
@@ -44,7 +45,7 @@ public class WindowState {
      * @return 数据点列表
      */
     public List<DataPoint> getDataPoints() {
-        return dataPoints;
+        return Collections.unmodifiableList(dataPoints);
     }
 
     /**
