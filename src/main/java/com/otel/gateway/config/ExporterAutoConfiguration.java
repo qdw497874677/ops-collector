@@ -13,16 +13,35 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+/**
+ * 导出器自动配置类。
+ *
+ * <p>根据配置创建相应的导出器Bean。</p>
+ *
+ * @author OpenTelemetry Gateway Team
+ * @since 1.0.0
+ */
 @Configuration
 @EnableConfigurationProperties(GatewayProperties.class)
 public class ExporterAutoConfiguration {
 
+    /** 网关属性配置. */
     private final GatewayProperties properties;
 
+    /**
+     * 构造导出器自动配置。
+     *
+     * @param properties 网关属性配置
+     */
     public ExporterAutoConfiguration(GatewayProperties properties) {
         this.properties = properties;
     }
 
+    /**
+     * 创建导出器Bean。
+     *
+     * @return 导出器实例
+     */
     @Bean
     @ConditionalOnMissingBean
     public IExporter exporter() {
@@ -36,6 +55,12 @@ public class ExporterAutoConfiguration {
         return exporter;
     }
 
+    /**
+     * 创建单个导出器。
+     *
+     * @param config 导出器配置
+     * @return 导出器实例
+     */
     private IExporter createExporter(GatewayProperties.ExporterConfig config) {
         String type = config.getType();
         if (type == null || type.trim().isEmpty()) {
@@ -50,11 +75,23 @@ public class ExporterAutoConfiguration {
         }
     }
 
+    /**
+     * 创建OTLP gRPC导出器。
+     *
+     * @param exporterConfig 导出器配置
+     * @return OTLP gRPC导出器实例
+     */
     private IExporter createOTLPGrpcExporter(GatewayProperties.ExporterConfig exporterConfig) {
         OTLPGrpcExporterConfig config = createConfig(exporterConfig);
         return new OTLPGrpcExporter(config);
     }
 
+    /**
+     * 创建OTLP gRPC导出器配置。
+     *
+     * @param exporterConfig 导出器配置
+     * @return OTLP gRPC导出器配置实例
+     */
     private OTLPGrpcExporterConfig createConfig(GatewayProperties.ExporterConfig exporterConfig) {
         String endpoint = exporterConfig.getEndpoint() != null ? exporterConfig.getEndpoint() : "localhost:4317";
         String timeoutStr = exporterConfig.getTimeout() != null ? exporterConfig.getTimeout() : "30s";

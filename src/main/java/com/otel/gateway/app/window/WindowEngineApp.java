@@ -56,15 +56,25 @@ public class WindowEngineApp implements IWindowEngine {
 
     private static final Logger log = LoggerFactory.getLogger(WindowEngineApp.class);
 
+    /** 窗口分配策略. */
     private final IWindower windower;
+    /** 水位线用于处理延迟数据. */
     private final Watermark watermark;
+    /** 窗口状态持久化仓储. */
     private final IWindowRepository repository;
+    /** 数据导出器. */
     private final IExporter exporter;
+    /** 数据预处理器. */
     private final IProcessor processor;
+    /** 窗口上下文映射表. */
     private final ConcurrentHashMap<WindowKey, WindowContext> windowContexts;
+    /** 关闭标志. */
     private final AtomicBoolean isShutdown;
+    /** 清理调度器. */
     private final ScheduledExecutorService cleanupScheduler;
+    /** 清理间隔（分钟）. */
     private static final long CLEANUP_INTERVAL_MINUTES = 1;
+    /** 最大非活跃时间（分钟）. */
     private static final long MAX_INACTIVE_MINUTES = 5;
 
     /**

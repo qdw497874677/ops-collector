@@ -30,9 +30,13 @@ import java.util.ArrayList;
  */
 public class WindowContext {
 
+    /** 窗口键. */
     private final WindowKey key;
+    /** 窗口对象. */
     private final Window window;
+    /** 数据点列表. */
     private final List<DataPoint> dataPoints;
+    /** 最后更新时间. */
     private long lastUpdate;
 
     /**

@@ -53,7 +53,9 @@ import java.util.concurrent.atomic.AtomicLong;
  * @see java.util.concurrent.atomic.AtomicLong
  */
 public class Watermark {
+    /** 允许的事件延迟时间. */
     private final Duration allowedLateness;
+    /** 当前水位线值（原子更新）. */
     private final AtomicLong currentWatermark;
 
     /**

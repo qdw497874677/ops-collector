@@ -43,20 +43,30 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class SessionWindower implements IWindower {
 
+    /** 会话间隔时长. */
     private final Duration sessionGap;
+    /** 最大会话时长. */
     private final Duration maxDuration;
+    /** 会话状态映射表. */
     private final ConcurrentHashMap<String, SessionState> sessions;
+    /** 水位线. */
     private final Watermark watermark;
 
     /**
-     * Session state tracking for A+B→C merge logic.
+     * 会话状态跟踪用于A+B→C合并逻辑。
      */
     private static class SessionState {
+        /** 窗口键. */
         private final WindowKey key;
+        /** 窗口实例. */
         private final Window window;
+        /** 状态类型. */
         private final SessionStateType type;
+        /** 最后更新时间. */
         private final long lastUpdateTime;
+        /** 是否包含请求. */
         private final boolean hasRequest;
+        /** 是否包含响应. */
         private final boolean hasResponse;
 
         enum SessionStateType {

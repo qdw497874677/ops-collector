@@ -76,11 +76,28 @@ public class FilterProcessorApp implements IProcessor {
         this.predicate = ExpressionParser.parse(attributeExpression);
     }
 
+    /**
+     * 表达式解析器，用于将字符串表达式转换为Predicate。
+     *
+     * <p>支持以下表达式语法：</p>
+     * <ul>
+     *   <li>简单相等：attributes['key'] == 'value'</li>
+     *   <li>比较运算符：==, !=, &gt;, &lt;, &gt;=, &lt;=</li>
+     *   <li>逻辑与：expr1 &amp;&amp; expr2</li>
+     *   <li>逻辑或：expr1 || expr2</li>
+     * </ul>
+     */
     private static class ExpressionParser {
         private static final Pattern COMPARISON_PATTERN = Pattern.compile(
             "attributes\\['([^']+)']\\s*(==|!=|>=|<=|>|<)\\s*'([^']*)'"
         );
 
+        /**
+         * 解析表达式字符串为Predicate。
+         *
+         * @param expression 表达式字符串，支持比较运算和逻辑运算
+         * @return 过滤断言
+         */
         public static Predicate<DataPoint> parse(String expression) {
             if (expression == null || "true".equalsIgnoreCase(expression)) {
                 return dp -> true;
@@ -132,6 +149,14 @@ public class FilterProcessorApp implements IProcessor {
             };
         }
 
+        /**
+         * 创建比较运算断言。
+         *
+         * @param key 属性键
+         * @param operator 比较运算符（==, !=, >, <, >=, <=）
+         * @param value 比较值
+         * @return 比较断言
+         */
         private static Predicate<DataPoint> createComparisonPredicate(
                 String key, String operator, String value) {
             return dp -> {
@@ -155,6 +180,15 @@ public class FilterProcessorApp implements IProcessor {
             };
         }
 
+        /**
+         * 比较两个值。
+         *
+         * <p>如果两个值都可以解析为数字，则按数值比较；否则按字符串比较。</p>
+         *
+         * @param v1 第一个值
+         * @param v2 第二个值
+         * @return 负数、0或正数，表示v1小于、等于或大于v2
+         */
         private static int compareValues(String v1, String v2) {
             try {
                 double n1 = Double.parseDouble(v1);
