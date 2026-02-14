@@ -196,11 +196,13 @@ class SessionWindowerTest {
         DataPoint data1 = createDataPoint(now, "trace-1", Map.of("trace_id", "trace-1"));
         DataPoint data2 = createDataPoint(now + 1000, "trace-2", Map.of("trace_id", "trace-2"));
         
-        Window w1 = new Window(key, now, null);
-        w1.getDataPoints().add(data1);
+        java.util.List<DataPoint> points1 = new java.util.ArrayList<>();
+        points1.add(data1);
+        Window w1 = new Window(key, now, points1);
         
-        Window w2 = new Window(key, now + 1000, null);
-        w2.getDataPoints().add(data2);
+        java.util.List<DataPoint> points2 = new java.util.ArrayList<>();
+        points2.add(data2);
+        Window w2 = new Window(key, now + 1000, points2);
 
         Window merged = windower.merge(w1, w2);
 
@@ -216,8 +218,9 @@ class SessionWindowerTest {
         long now = System.currentTimeMillis();
         WindowKey key = new WindowKey("session:merge-null1");
         DataPoint data = createDataPoint(now, "trace-3", Map.of("trace_id", "trace-3"));
-        Window w2 = new Window(key, now, null);
-        w2.getDataPoints().add(data);
+        java.util.List<DataPoint> points = new java.util.ArrayList<>();
+        points.add(data);
+        Window w2 = new Window(key, now, points);
 
         Window merged = windower.merge(null, w2);
 
@@ -229,8 +232,9 @@ class SessionWindowerTest {
         long now = System.currentTimeMillis();
         WindowKey key = new WindowKey("session:merge-null2");
         DataPoint data = createDataPoint(now, "trace-4", Map.of("trace_id", "trace-4"));
-        Window w1 = new Window(key, now, null);
-        w1.getDataPoints().add(data);
+        java.util.List<DataPoint> points = new java.util.ArrayList<>();
+        points.add(data);
+        Window w1 = new Window(key, now, points);
 
         Window merged = windower.merge(w1, null);
 
@@ -794,6 +798,37 @@ class SessionWindowerTest {
         assertNotNull(triggeredWindow, "Window should be triggered");
         assertEquals(threadCount, triggeredWindow.getDataPoints().size(), 
             "All data points should be added to the window without data loss");
+    }
+
+    @Test
+    void testMergeDoesNotModifyImmutableWindows() {
+        WindowKey key = new WindowKey("service1:trace1");
+        DataPoint dp1 = DataPoint.builder()
+                .timestamp(1000L)
+                .addAttribute("trace_id", "trace1")
+                .build();
+        DataPoint dp2 = DataPoint.builder()
+                .timestamp(2000L)
+                .addAttribute("trace_id", "trace1")
+                .build();
+        
+        java.util.List<DataPoint> points1 = new java.util.ArrayList<>();
+        points1.add(dp1);
+        Window w1 = new Window(key, 1000L, points1);
+        
+        java.util.List<DataPoint> points2 = new java.util.ArrayList<>();
+        points2.add(dp2);
+        Window w2 = new Window(key, 2000L, points2);
+        
+        Window merged = windower.merge(w1, w2);
+        
+        assertNotNull(merged);
+        assertEquals(2, merged.getDataPoints().size());
+        assertEquals(dp1, merged.getDataPoints().get(0));
+        assertEquals(dp2, merged.getDataPoints().get(1));
+        
+        assertEquals(1, w1.getDataPoints().size());
+        assertEquals(1, w2.getDataPoints().size());
     }
 
     private DataPoint createDataPoint(long timestamp, String traceData, Map<String, String> attributes) {
