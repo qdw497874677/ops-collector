@@ -99,6 +99,10 @@ public class SessionWindower implements IWindower {
             return new SessionState(this.key, this.window, this.type, this.lastUpdateTime, hasReq, hasResp);
         }
 
+        SessionState withWindowAndRequestResponse(Window newWindow, boolean hasReq, boolean hasResp, long lastUpdate) {
+            return new SessionState(this.key, newWindow, this.type, lastUpdate, hasReq, hasResp);
+        }
+
         boolean isComplete() {
             return hasRequest && hasResponse;
         }
@@ -166,16 +170,16 @@ public class SessionWindower implements IWindower {
             
             isNewSession[0] = false;
             Window existingWindow = currentState.window;
-            
-            existingWindow.getDataPoints().add(data);
-            
+            Window updatedWindow = existingWindow.withAddedDataPoint(data);
+            resultWindow[0] = updatedWindow;
+
             boolean isRequest = isRequest(data);
             boolean isResponse = isResponse(data);
             boolean newHasRequest = currentState.hasRequest || isRequest;
             boolean newHasResponse = currentState.hasResponse || isResponse;
-            
-            SessionState updatedState = currentState.withLastUpdate(data.getTimestamp())
-                    .withRequestResponse(newHasRequest, newHasResponse);
+
+            SessionState updatedState = currentState.withWindowAndRequestResponse(
+                    updatedWindow, newHasRequest, newHasResponse, data.getTimestamp());
             
             if (currentState.type == SessionState.SessionStateType.IDLE) {
                 if (isRequest || isResponse) {
@@ -186,11 +190,10 @@ public class SessionWindower implements IWindower {
             if (currentState.type == SessionState.SessionStateType.WAITING_FOR_B) {
                 if (updatedState.isComplete()) {
                     updatedState = updatedState.withType(SessionState.SessionStateType.MERGED);
-                    existingWindow.setWindowType(WindowType.SESSION_MERGED);
+                    updatedWindow.setWindowType(WindowType.SESSION_MERGED);
                 }
             }
-            
-            resultWindow[0] = existingWindow;
+
             return updatedState;
         });
         
@@ -266,9 +269,9 @@ public class SessionWindower implements IWindower {
      * Creates a new window for a data point.
      */
     private Window createWindow(WindowKey key, DataPoint data) {
-        Window window = new Window(key, data.getTimestamp(), null);
-        window.getDataPoints().add(data);
-        return window;
+        List<DataPoint> points = new ArrayList<>();
+        points.add(data);
+        return new Window(key, data.getTimestamp(), points);
     }
 
     /**

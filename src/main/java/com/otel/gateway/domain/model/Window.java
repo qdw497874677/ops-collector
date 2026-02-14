@@ -107,6 +107,18 @@ public class Window {
         this.windowType = windowType;
     }
 
+    /**
+     * 创建一个新窗口，包含当前窗口的所有数据点以及新添加的数据点
+     *
+     * @param dataPoint 要添加的数据点
+     * @return 新的Window对象
+     */
+    public Window withAddedDataPoint(DataPoint dataPoint) {
+        List<DataPoint> newDataPoints = new ArrayList<>(this.dataPoints);
+        newDataPoints.add(dataPoint);
+        return new Window(this.key, this.startTime, newDataPoints);
+    }
+
     @Override
     public String toString() {
         return "Window{" +
