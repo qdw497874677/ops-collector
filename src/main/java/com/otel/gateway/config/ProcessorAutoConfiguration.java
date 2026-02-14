@@ -35,28 +35,32 @@ public class ProcessorAutoConfiguration {
     @ConditionalOnMissingBean
     public IProcessor processor() {
         List<GatewayProperties.ProcessorConfig> processors = properties.getProcessors();
-        
+
         if (processors == null || processors.isEmpty()) {
             return new ProcessorChainApp(Collections.emptyList(), false);
         }
-        
+
         GatewayProperties.ProcessorConfig firstConfig = processors.get(0);
         String firstType = firstConfig.getType();
-        
+
         if ("chain".equalsIgnoreCase(firstType)) {
             return createProcessorChain(firstConfig);
         } else {
-            return createProcessor(firstConfig);
+            IProcessor processor = createProcessor(firstConfig);
+            if (processor == null) {
+                throw new IllegalArgumentException("Processor type cannot be null or empty");
+            }
+            return processor;
         }
     }
     
     private IProcessor createProcessor(GatewayProperties.ProcessorConfig config) {
         String type = config.getType();
-        
+
         if (type == null || type.trim().isEmpty()) {
-            return null;
+            throw new IllegalArgumentException("Processor type cannot be null or empty");
         }
-        
+
         switch (type.toLowerCase()) {
             case "batch":
                 return new BatchProcessorApp(config);
@@ -72,8 +76,8 @@ public class ProcessorAutoConfiguration {
         if (chainConfig.getConfig() == null || !chainConfig.getConfig().containsKey("processors")) {
             return new ProcessorChainApp(List.of(), false);
         }
-        
-        boolean shortCircuit = chainConfig.getConfig().containsKey("short_circuit") 
+
+        boolean shortCircuit = chainConfig.getConfig() != null && chainConfig.getConfig().containsKey("short_circuit")
             ? Boolean.parseBoolean(chainConfig.getConfig().get("short_circuit").toString())
             : false;
         
