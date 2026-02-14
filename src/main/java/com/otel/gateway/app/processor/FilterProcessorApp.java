@@ -71,7 +71,24 @@ public class FilterProcessorApp implements IProcessor {
             ? config.getConfig().get("expression").toString()
             : "true";
         
-        this.predicate = dp -> true;
+        this.predicate = dp -> {
+            if (attributeExpression == null || "true".equalsIgnoreCase(attributeExpression)) {
+                return true;
+            }
+
+            Map<String, String> attributes = dp.getAttributes();
+            if (attributes == null) {
+                return false;
+            }
+
+            for (Map.Entry<String, String> entry : attributes.entrySet()) {
+                String fullExpression = "attributes['" + entry.getKey() + "'] == '" + entry.getValue() + "'";
+                if (attributeExpression.equals(fullExpression)) {
+                    return true;
+                }
+            }
+            return false;
+        };
     }
 
     /**

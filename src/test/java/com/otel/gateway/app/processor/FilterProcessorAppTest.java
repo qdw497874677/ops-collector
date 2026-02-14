@@ -508,4 +508,38 @@ class FilterProcessorAppTest {
             .expectNextCount(3)
             .verifyComplete();
     }
+
+    @Test
+    @DisplayName("Should filter data points based on expression evaluation")
+    void testFilterExpressionEvaluation() {
+        GatewayProperties.ProcessorConfig config = new GatewayProperties.ProcessorConfig();
+        config.setType("filter");
+        config.setConfig(Map.of("expression", "attributes['env'] == 'production'"));
+
+        FilterProcessorApp filter = new FilterProcessorApp(config);
+
+        Map<String, String> prodAttrs = new HashMap<>();
+        prodAttrs.put("env", "production");
+        DataPoint productionDp = DataPoint.builder()
+            .attributes(prodAttrs)
+            .timestamp(1000L)
+            .build();
+
+        Map<String, String> devAttrs = new HashMap<>();
+        devAttrs.put("env", "dev");
+        DataPoint devDp = DataPoint.builder()
+            .attributes(devAttrs)
+            .timestamp(2000L)
+            .build();
+
+        List<DataPoint> dataPoints = List.of(productionDp, devDp);
+        Flux<DataPoint> result = filter.process(Flux.fromIterable(dataPoints));
+
+        StepVerifier.create(result)
+            .assertNext(dp -> {
+                assertEquals("production", dp.getAttributes().get("env"));
+                assertEquals(1000L, dp.getTimestamp());
+            })
+            .verifyComplete();
+    }
 }
