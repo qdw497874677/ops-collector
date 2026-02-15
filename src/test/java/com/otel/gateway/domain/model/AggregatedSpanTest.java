@@ -1,6 +1,5 @@
 package com.otel.gateway.domain.model;
 
-import com.otel.gateway.app.aggregation.AggregationKey;
 import com.otel.gateway.domain.model.DataPoint;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

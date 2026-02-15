@@ -1,4 +1,4 @@
-package com.otel.gateway.app.aggregation;
+package com.otel.gateway.domain.model;
 
 import com.otel.gateway.domain.model.DataPoint;
 
