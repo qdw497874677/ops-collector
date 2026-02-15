@@ -97,6 +97,26 @@ class AttributeMergerTest {
         assertEquals("new", result.get("unconfigured"));
     }
 
+    @Test
+    @DisplayName("CONCAT should limit length to prevent OOM")
+    void concatShouldLimitLength() {
+        AttributeMerger merger = new AttributeMerger(
+            Map.of("errors", AggregationConfig.MergeStrategy.CONCAT)
+        );
+
+        Map<String, String> current = Map.of("errors", "a".repeat(5000));
+        DataPoint newPoint = createDataPoint("errors", "b".repeat(5000));
+
+        Map<String, String> result = merger.merge(
+            List.of(newPoint),
+            current
+        );
+
+        String value = result.get("errors");
+        assertTrue(value.length() <= 10000, "CONCAT result should be limited to 10000 chars, was: " + value.length());
+        assertTrue(value.contains("[TRUNCATED]"), "Should indicate truncation, value: " + value.substring(value.length() - 20));
+    }
+
     private DataPoint createDataPoint(String key, String value) {
         return DataPoint.builder()
             .attributes(Map.of(key, value))

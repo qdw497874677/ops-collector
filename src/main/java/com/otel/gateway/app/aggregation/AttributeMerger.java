@@ -11,6 +11,7 @@ import java.util.Map;
 public class AttributeMerger {
 
     private static final Logger logger = LoggerFactory.getLogger(AttributeMerger.class);
+    private static final int MAX_CONCAT_LENGTH = 10000;
 
     private final Map<String, AggregationConfig.MergeStrategy> strategies;
 
@@ -67,11 +68,20 @@ public class AttributeMerger {
                 }
             }
             case CONCAT -> {
+                String merged;
                 if (currentValue != null && !currentValue.isEmpty()) {
-                    yield currentValue + ";" + newValue;
+                    merged = currentValue + ";" + newValue;
                 } else {
-                    yield newValue;
+                    merged = newValue;
                 }
+
+                if (merged.length() > MAX_CONCAT_LENGTH) {
+                    logger.warn("CONCAT result exceeds max length for {}, truncating", name);
+                    String truncationMarker = "...[TRUNCATED]";
+                    int maxLength = MAX_CONCAT_LENGTH - truncationMarker.length();
+                    merged = merged.substring(0, Math.max(0, maxLength)) + truncationMarker;
+                }
+                yield merged;
             }
         };
     }
