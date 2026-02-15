@@ -3,6 +3,7 @@ package com.otel.gateway.app.aggregation;
 import com.otel.gateway.domain.model.AggregatedSpan;
 import com.otel.gateway.domain.model.AggregationKey;
 import com.otel.gateway.domain.model.DataPoint;
+import com.otel.gateway.domain.model.TriggerType;
 import com.otel.gateway.app.window.IWindower;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,7 +57,46 @@ public class SpanAggregationEngine implements IWindower<AggregatedSpan> {
     }
 
     private Set<AggregatedSpan> checkTrigger(AggregationKey key) {
-        // Will be implemented in Task 7
+        AggregationState state = states.get(key);
+        if (state == null) {
+            return Collections.emptySet();
+        }
+
+        // 1. Attribute trigger: check for end window attribute
+        if (config.getEndWindowAttribute() != null) {
+            if (state.hasAttribute(config.getEndWindowAttribute())) {
+                return emitAndRemove(key, state, TriggerType.ATTRIBUTE);
+            }
+        }
+
+        // 2. Time trigger: check max window duration
+        long windowDuration = System.currentTimeMillis() - state.getStartTime();
+        if (windowDuration >= config.getMaxWindowDuration().toMillis()) {
+            return emitAndRemove(key, state, TriggerType.TIMEOUT);
+        }
+
         return Collections.emptySet();
+    }
+
+    private Set<AggregatedSpan> emitAndRemove(
+        AggregationKey key,
+        AggregationState state,
+        TriggerType triggerType
+    ) {
+        AggregatedSpan result = state.toAggregatedSpan(triggerType);
+        states.remove(key);
+        return Collections.singleton(result);
+    }
+
+    public Set<AggregatedSpan> checkTimeouts() {
+        Set<AggregatedSpan> result = Collections.emptySet();
+        for (AggregationKey key : states.keySet()) {
+            result = Set.copyOf(Collections.unmodifiableSet(
+                new java.util.HashSet<>(result) {{
+                    addAll(checkTrigger(key));
+                }}
+            ));
+        }
+        return result;
     }
 }
