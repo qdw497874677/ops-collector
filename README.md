@@ -278,6 +278,117 @@ gateway:
 
 ---
 
+## Auto-Scaling Partition Management
+
+The Gateway supports automatic partition management for horizontal scaling with Redis WAL.
+
+### Key Features
+
+- **Zero-downtime scaling**: Add/remove instances without data migration
+- **Automatic rebalancing**: Partitions redistributed when instances join/leave
+- **Redis-based coordination**: Simple heartbeat mechanism for instance discovery
+- **Fault tolerance**: Failed instances trigger automatic partition reassignment
+
+### Quick Start
+
+1. Configure Redis WAL with auto-partitioning:
+```yaml
+gateway:
+  wal:
+    type: redis
+    auto-partitioning: true
+    partition-count: 16
+    instance-id: ${HOSTNAME}
+    redis-host: localhost
+    redis-port: 6379
+```
+
+2. Start multiple Gateway instances with unique IDs:
+```bash
+# Instance 1
+java -jar gateway.jar --gateway.wal.instance-id=gateway-1
+
+# Instance 2
+java -jar gateway.jar --gateway.wal.instance-id=gateway-2
+```
+
+3. Instances automatically register and consume assigned partitions.
+
+### Deployment Examples
+
+**Docker Compose**:
+```yaml
+services:
+  gateway-0:
+    image: otel-gateway:1.0.0
+    environment:
+      - GATEWAY_WAL_INSTANCE_ID=gateway-0
+      - GATEWAY_WAL_AUTO_PARTITIONING=true
+      - GATEWAY_WAL_REDIS_HOST=redis
+
+  gateway-1:
+    image: otel-gateway:1.0.0
+    environment:
+      - GATEWAY_WAL_INSTANCE_ID=gateway-1
+      - GATEWAY_WAL_AUTO_PARTITIONING=true
+      - GATEWAY_WAL_REDIS_HOST=redis
+
+  redis:
+    image: redis:7-alpine
+```
+
+**Kubernetes StatefulSet**:
+```yaml
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: otel-gateway
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+      - name: gateway
+        image: otel-gateway:1.0.0
+        env:
+        - name: GATEWAY_WAL_INSTANCE_ID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: GATEWAY_WAL_AUTO_PARTITIONING
+          value: "true"
+        - name: GATEWAY_WAL_REDIS_HOST
+          value: "redis"
+```
+
+### Monitoring
+
+Check partition distribution in Redis:
+```bash
+# List registered instances
+redis-cli SMEMBERS wal:instances
+
+# Check partition assignment
+redis-cli GET wal:partition:0 | jq '.owner'
+
+# View all partition owners
+for i in {0..15}; do
+  redis-cli GET "wal:partition:$i" | jq -r '.owner'
+done | sort | uniq -c
+```
+
+### Best Practices
+
+- `partition-count >= instance-count * 2` for even distribution
+- Use unique `instance-id` per instance (e.g., `${HOSTNAME}`, `${POD_NAME}`)
+- Enable Redis persistence (AOF/RDB) for durability
+- Monitor Redis memory usage
+- Set `heartbeat-timeout-seconds > heartbeat-interval-seconds * 2`
+
+For detailed guide, see [docs/redis-auto-partitioning-guide.md](docs/redis-auto-partitioning-guide.md)
+
+---
+
 ### Processor Configuration
 
 处理器支持通过 `application.yaml` 配置自动创建。
