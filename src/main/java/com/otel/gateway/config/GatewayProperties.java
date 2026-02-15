@@ -11,6 +11,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Gateway configuration properties.
+ * <p>
+ * Configuration properties for the OpenTelemetry Gateway, including WAL settings.
+ * </p>
+ */
 @ConfigurationProperties(prefix = "gateway")
 @Validated
 public class GatewayProperties {
@@ -119,8 +125,55 @@ public class GatewayProperties {
     
     public static class WalConfig {
         private ReceiveConfig receive = new ReceiveConfig();
+        
+        private String type = "memory";
+        private String redisHost = "localhost";
+        private int redisPort = 6379;
+        private String keyPrefix = "wal";
+        private int partitionCount = 16;
+        
+        private boolean autoPartitioning = false;
+        private String instanceId;
+        private String instanceSetKey = "wal:instances";
+        private long heartbeatIntervalSeconds = 5;
+        
         public ReceiveConfig getReceive() { return receive; }
         public void setReceive(ReceiveConfig receive) { this.receive = receive; }
+        
+        public String getType() { return type; }
+        public void setType(String type) { this.type = type; }
+        
+        public String getRedisHost() { return redisHost; }
+        public void setRedisHost(String redisHost) { this.redisHost = redisHost; }
+        
+        public int getRedisPort() { return redisPort; }
+        public void setRedisPort(int redisPort) { this.redisPort = redisPort; }
+        
+        public String getKeyPrefix() { return keyPrefix; }
+        public void setKeyPrefix(String keyPrefix) { this.keyPrefix = keyPrefix; }
+        
+        public int getPartitionCount() { return partitionCount; }
+        public void setPartitionCount(int partitionCount) { this.partitionCount = partitionCount; }
+        
+        public boolean isAutoPartitioning() { return autoPartitioning; }
+        public void setAutoPartitioning(boolean autoPartitioning) {
+            this.autoPartitioning = autoPartitioning;
+        }
+        
+        public String getInstanceId() { return instanceId; }
+        public void setInstanceId(String instanceId) {
+            this.instanceId = instanceId;
+        }
+        
+        public String getInstanceSetKey() { return instanceSetKey; }
+        public void setInstanceSetKey(String instanceSetKey) {
+            this.instanceSetKey = instanceSetKey;
+        }
+        
+        public long getHeartbeatIntervalSeconds() { return heartbeatIntervalSeconds; }
+        public void setHeartbeatIntervalSeconds(long heartbeatIntervalSeconds) {
+            this.heartbeatIntervalSeconds = heartbeatIntervalSeconds;
+        }
     }
     
     public static class ReceiveConfig {
