@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -19,6 +20,7 @@ public class GatewayProperties {
     private WalConfig wal = new WalConfig();
     private List<ProcessorConfig> processors = new ArrayList<>();
     private List<ExporterConfig> exporters = new ArrayList<>();
+    private AggregationPropertiesConfig aggregation = new AggregationPropertiesConfig();
     
     public ReceiversConfig getReceivers() { return receivers; }
     public void setReceivers(ReceiversConfig receivers) { this.receivers = receivers; }
@@ -34,6 +36,9 @@ public class GatewayProperties {
     
     public List<ExporterConfig> getExporters() { return exporters; }
     public void setExporters(List<ExporterConfig> exporters) { this.exporters = exporters; }
+    
+    public AggregationPropertiesConfig getAggregation() { return aggregation; }
+    public void setAggregation(AggregationPropertiesConfig aggregation) { this.aggregation = aggregation; }
     
     public static class ReceiversConfig {
         private OtlpConfig otlp = new OtlpConfig();
@@ -148,5 +153,24 @@ public class GatewayProperties {
         
         public String getTimeout() { return timeout; }
         public void setTimeout(String timeout) { this.timeout = timeout; }
+    }
+    
+    public static class AggregationPropertiesConfig {
+        private List<String> groupByAttributes = new ArrayList<>();
+        private Duration maxWindowDuration = Duration.ofSeconds(60);
+        private String endWindowAttribute;
+        private Map<String, String> attributeStrategies = new HashMap<>();
+        
+        public List<String> getGroupByAttributes() { return groupByAttributes; }
+        public void setGroupByAttributes(List<String> groupByAttributes) { this.groupByAttributes = groupByAttributes; }
+        
+        public Duration getMaxWindowDuration() { return maxWindowDuration; }
+        public void setMaxWindowDuration(Duration maxWindowDuration) { this.maxWindowDuration = maxWindowDuration; }
+        
+        public String getEndWindowAttribute() { return endWindowAttribute; }
+        public void setEndWindowAttribute(String endWindowAttribute) { this.endWindowAttribute = endWindowAttribute; }
+        
+        public Map<String, String> getAttributeStrategies() { return attributeStrategies; }
+        public void setAttributeStrategies(Map<String, String> attributeStrategies) { this.attributeStrategies = attributeStrategies; }
     }
 }

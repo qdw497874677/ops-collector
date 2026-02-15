@@ -21,6 +21,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 @Configuration
 @EnableConfigurationProperties(GatewayProperties.class)
 public class ProcessorAutoConfiguration {
@@ -121,7 +127,7 @@ public class ProcessorAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public SessionWindowProcessor sessionWindowProcessor(IWindower windower) {
+    public SessionWindowProcessor sessionWindowProcessor(@org.springframework.beans.factory.annotation.Qualifier("sessionWindower") IWindower windower) {
         return new SessionWindowProcessor(windower);
     }
 
