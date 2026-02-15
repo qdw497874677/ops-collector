@@ -4,23 +4,15 @@ import com.otel.gateway.app.processor.BatchProcessorApp;
 import com.otel.gateway.app.processor.FilterProcessorApp;
 import com.otel.gateway.app.processor.ProcessorChainApp;
 import com.otel.gateway.app.processor.ProcessorChain;
-import com.otel.gateway.app.processor.SessionWindowProcessor;
 import com.otel.gateway.app.service.IProcessor;
 import com.otel.gateway.app.window.IWindower;
 import com.otel.gateway.app.window.WindowEngineApp;
 import com.otel.gateway.domain.model.DataPoint;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -124,13 +116,6 @@ public class ProcessorAutoConfiguration {
         }
         
         return new ProcessorChainApp(processors, shortCircuit);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    @ConditionalOnProperty(prefix = "gateway.window.engine", name = "type", havingValue = "session", matchIfMissing = true)
-    public SessionWindowProcessor sessionWindowProcessor(@Qualifier("sessionWindower") IWindower<?> windower) {
-        return new SessionWindowProcessor(windower);
     }
 
     @Bean

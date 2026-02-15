@@ -2,7 +2,6 @@ package com.otel.gateway.app.window;
 
 import com.otel.gateway.app.processor.IProcessor;
 import com.otel.gateway.app.processor.ProcessorChain;
-import com.otel.gateway.app.processor.SessionWindowProcessor;
 import com.otel.gateway.app.service.IExporter;
 import com.otel.gateway.domain.model.DataPoint;
 import com.otel.gateway.domain.model.Window;
@@ -298,22 +297,7 @@ class WindowEngineAppTest {
             .attributes(attributes)
             .build();
     }
-
-    @Test
-    void shouldAcceptProcessorChain() {
-        IWindower mockWindower = mock(IWindower.class);
-        lenient().when(mockWindower.assign(any()))
-            .thenReturn(Collections.emptySet());
-        
-        IProcessor<DataPoint> chain = new ProcessorChain<>(
-            List.of(new SessionWindowProcessor(mockWindower))
-        );
-        
-        WindowEngineApp app = new WindowEngineApp(chain);
-        
-        assertNotNull(app, "WindowEngineApp should be created");
-    }
-
+    
     @Test
     void processShouldDelegateToProcessorChain() {
         IProcessor<DataPoint> mockProcessor = mock(IProcessor.class);
@@ -330,30 +314,6 @@ class WindowEngineAppTest {
         result.block();
         
         verify(mockProcessor, times(1)).process(eq(testData));
-    }
-
-    @Test
-    void processWithProcessorChainShouldWork() {
-        IWindower mockWindower = mock(IWindower.class);
-        DataPoint testData = createTestDataPoint();
-        WindowKey key = new WindowKey("session:test-trace-123");
-        Window window = new Window(key, testData.getTimestamp(), null);
-        
-        when(mockWindower.assign(any()))
-            .thenReturn(Set.of(window));
-        
-        IProcessor<DataPoint> chain = new ProcessorChain<>(
-            List.of(new SessionWindowProcessor(mockWindower))
-        );
-        
-        WindowEngineApp app = new WindowEngineApp(chain);
-        
-        Mono<Void> result = app.process(testData);
-        
-        assertNotNull(result, "Process should return Mono");
-        assertDoesNotThrow(() -> result.block());
-        
-        verify(mockWindower, times(1)).assign(eq(testData));
     }
 
     @Test

@@ -19,7 +19,9 @@ import static org.junit.jupiter.api.Assertions.*;
     "gateway.window.engine.type=aggregation",
     "gateway.aggregation.group-by-attributes=service.name,endpoint",
     "gateway.aggregation.max-window-duration=30s",
-    "gateway.aggregation.end-window-attribute=window.end"
+    "gateway.aggregation.end-window-attribute=window.end",
+    "gateway.aggregation.attribute-strategies.duration=SUM",
+    "gateway.aggregation.attribute-strategies.http.status_code=KEEP_LAST"
 })
 class AggregationAutoConfigurationTest {
 
