@@ -26,7 +26,7 @@ public class AggregationKey {
                 attr -> attr,
                 attr -> {
                     String value = dataPoint.getAttributes().get(attr);
-                    return value != null ? value : "";
+                    return value;
                 }
             ));
 
