@@ -38,7 +38,7 @@ public class SpanAggregationEngine implements IWindower<AggregatedSpan> {
             return checkTrigger(key);
 
         } catch (Exception e) {
-            logger.error("Failed to assign data point: {}", e.getMessage());
+            logger.error("Failed to assign data point", e);
             return Collections.emptySet();
         }
     }
