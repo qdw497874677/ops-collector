@@ -12,7 +12,7 @@ import java.util.Map;
 
 @Configuration
 @EnableConfigurationProperties(GatewayProperties.class)
-@ConditionalOnProperty(prefix = "gateway.aggregation", name = "enabled", havingValue = "true", matchIfMissing = false)
+@ConditionalOnProperty(prefix = "gateway.window.engine", name = "type", havingValue = "aggregation")
 public class AggregationAutoConfiguration {
 
     private final GatewayProperties properties;

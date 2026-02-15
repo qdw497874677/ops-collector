@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
 @TestPropertySource(properties = {
-    "gateway.aggregation.enabled=true",
+    "gateway.window.engine.type=aggregation",
     "gateway.aggregation.group-by-attributes=service.name,endpoint",
     "gateway.aggregation.max-window-duration=30s",
     "gateway.aggregation.end-window-attribute=window.end"

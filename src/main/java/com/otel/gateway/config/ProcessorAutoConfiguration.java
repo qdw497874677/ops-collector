@@ -10,6 +10,7 @@ import com.otel.gateway.app.window.IWindower;
 import com.otel.gateway.app.window.WindowEngineApp;
 import com.otel.gateway.domain.model.DataPoint;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -127,7 +128,8 @@ public class ProcessorAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public SessionWindowProcessor sessionWindowProcessor(@org.springframework.beans.factory.annotation.Qualifier("sessionWindower") IWindower windower) {
+    @ConditionalOnProperty(prefix = "gateway.window.engine", name = "type", havingValue = "session", matchIfMissing = true)
+    public SessionWindowProcessor sessionWindowProcessor(@Qualifier("sessionWindower") IWindower<?> windower) {
         return new SessionWindowProcessor(windower);
     }
 

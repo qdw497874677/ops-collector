@@ -82,29 +82,34 @@ public class SpanAggregationEngine implements IWindower<AggregatedSpan> {
     }
 
     private Set<AggregatedSpan> checkTrigger(AggregationKey key) {
-        // Use compute() to atomically check and trigger
-        return states.compute(key, (k, state) -> {
-            if (state == null) {
-                return null;
-            }
+        AggregationState[] removedState = new AggregationState[1];
+        TriggerType[] triggerType = new TriggerType[1];
 
+        states.computeIfPresent(key, (k, state) -> {
             // 1. Attribute trigger: check for end window attribute
             if (config.getEndWindowAttribute() != null && state.hasAttribute(config.getEndWindowAttribute())) {
-                AggregatedSpan span = state.toAggregatedSpan(TriggerType.ATTRIBUTE);
-                states.remove(k);
-                return Collections.singleton(span);
+                removedState[0] = state;
+                triggerType[0] = TriggerType.ATTRIBUTE;
+                return null; // Remove from map
             }
 
             // 2. Time trigger: check max window duration
             long windowDuration = System.currentTimeMillis() - state.getStartTime();
             if (windowDuration >= config.getMaxWindowDuration().toMillis()) {
-                AggregatedSpan span = state.toAggregatedSpan(TriggerType.TIMEOUT);
-                states.remove(k);
-                return Collections.singleton(span);
+                removedState[0] = state;
+                triggerType[0] = TriggerType.TIMEOUT;
+                return null; // Remove from map
             }
 
-            return null;
+            return state; // Keep in map
         });
+
+        if (removedState[0] != null) {
+            AggregatedSpan span = removedState[0].toAggregatedSpan(triggerType[0]);
+            return Collections.singleton(span);
+        }
+
+        return Collections.emptySet();
     }
 
     private Set<AggregatedSpan> emitAndRemove(
