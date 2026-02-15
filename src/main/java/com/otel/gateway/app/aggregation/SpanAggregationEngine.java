@@ -32,7 +32,7 @@ public class SpanAggregationEngine implements IWindower<AggregatedSpan> {
 
             states.compute(key, (k, state) -> {
                 if (state == null) {
-                    return new AggregationState(key, data.getTimestamp(), config);
+                    state = new AggregationState(key, data.getTimestamp(), config);
                 }
                 return state.addDataPoint(data);
             });
