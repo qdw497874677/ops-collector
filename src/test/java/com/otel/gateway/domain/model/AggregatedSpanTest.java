@@ -20,10 +20,10 @@ class AggregatedSpanTest {
 
         AggregationKey key = AggregationKey.from(dp, List.of("service.name"));
 
-        Map<String, Attribute> mergedAttrs = Map.of(
-            "service.name", new Attribute("service.name", "api-gateway"),
-            "span.duration", new Attribute("span.duration", "150"),
-            "span.count", new Attribute("span.count", "3")
+        Map<String, String> mergedAttrs = Map.of(
+            "service.name", "api-gateway",
+            "span.duration", "150",
+            "span.count", "3"
         );
 
         AggregatedSpan span = new AggregatedSpan(

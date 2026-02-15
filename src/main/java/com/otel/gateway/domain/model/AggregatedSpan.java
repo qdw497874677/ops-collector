@@ -8,13 +8,13 @@ import java.util.Map;
 public class AggregatedSpan {
 
     private final AggregationKey key;
-    private final Map<String, Attribute> mergedAttributes;
+    private final Map<String, String> mergedAttributes;
     private final long duration;
     private final TriggerType triggerType;
 
     public AggregatedSpan(
         AggregationKey key,
-        Map<String, Attribute> mergedAttributes,
+        Map<String, String> mergedAttributes,
         long duration,
         TriggerType triggerType
     ) {
@@ -28,7 +28,7 @@ public class AggregatedSpan {
         return key;
     }
 
-    public Map<String, Attribute> getMergedAttributes() {
+    public Map<String, String> getMergedAttributes() {
         return mergedAttributes;
     }
 
