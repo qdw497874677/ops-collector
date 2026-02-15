@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.otel.gateway.app.service.IWindowEngine;
 import com.otel.gateway.domain.model.DataPoint;
+import com.otel.gateway.infra.wal.IWAL;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.reactivestreams.Publisher;
@@ -32,10 +33,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * <h2>Usage Example</h2>
  * <pre>{@code
  * IWindowEngine windowEngine = new WindowEngineApp(...);
- * HttpReceiverAdapter receiver = new HttpReceiverAdapter(4318, windowEngine);
+ * IWAL receiveWal = new SQLiteWAL("path/to/wal.db");
+ * HttpReceiverAdapter receiver = new HttpReceiverAdapter(4318, windowEngine, receiveWal);
  * receiver.start();  // Automatically connects to window engine
  * 
- * // Data is automatically processed through windowEngine
+ * // Data is automatically persisted to WAL and processed through windowEngine
  * 
  * // On shutdown
  * receiver.stop();
@@ -56,6 +58,7 @@ public class HttpReceiverAdapter {
 
     private final int port;
     private final IWindowEngine windowEngine;
+    private final IWAL receiveWal;
     private Disposable server;
     private final Sinks.Many<DataPoint> dataSink;
     private volatile boolean started = false;
@@ -66,14 +69,19 @@ public class HttpReceiverAdapter {
      * 
      * @param port the port number to listen on (e.g., 4318 for OTLP HTTP)
      * @param windowEngine the window engine for processing data points, must not be null
-     * @throws NullPointerException if windowEngine is null
+     * @param receiveWal the write-ahead log for persisting received data, must not be null
+     * @throws NullPointerException if windowEngine or receiveWal is null
      */
-    public HttpReceiverAdapter(int port, IWindowEngine windowEngine) {
+    public HttpReceiverAdapter(int port, IWindowEngine windowEngine, IWAL receiveWal) {
         if (windowEngine == null) {
             throw new NullPointerException("windowEngine cannot be null");
         }
+        if (receiveWal == null) {
+            throw new NullPointerException("receiveWal cannot be null");
+        }
         this.port = port;
         this.windowEngine = windowEngine;
+        this.receiveWal = receiveWal;
         this.dataSink = Sinks.many().multicast().onBackpressureBuffer(DEFAULT_BUFFER_SIZE);
     }
 
@@ -102,7 +110,22 @@ public class HttpReceiverAdapter {
         started = true;
         logger.info("HTTP server started on port {}", port);
 
-        processingDisposable = windowEngine.process(dataSink.asFlux())
+        processingDisposable = dataSink.asFlux()
+            .flatMap(dataPoint -> {
+                try {
+                    byte[] serialized = objectMapper.writeValueAsBytes(dataPoint);
+                    return Mono.fromFuture(receiveWal.append(serialized))
+                        .thenReturn(dataPoint)
+                        .onErrorResume(e -> {
+                            logger.error("Failed to write to WAL: {}", e.getMessage());
+                            return Mono.empty();
+                        });
+                } catch (Exception e) {
+                    logger.error("Failed to serialize DataPoint: {}", e.getMessage());
+                    return Mono.empty();
+                }
+            })
+            .transform(windowEngine::process)
             .subscribe(
                 data -> logger.debug("Processed data point: {}", data),
                 error -> logger.error("Error in window engine processing", error),

@@ -1,5 +1,7 @@
 package com.otel.gateway.infra.wal;
 
+import reactor.core.publisher.Flux;
+
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -161,6 +163,23 @@ public class MemoryWAL implements IWAL {
 
             return new HealthStatus(healthy, message, used, maxMemoryBytes);
         }, executor);
+    }
+
+    @Override
+    public Flux<Record> readAll() {
+        ensureOpen();
+        return Flux.create(sink -> {
+            long maxSeq = sequenceGenerator.get();
+            for (long seq = 1; seq <= maxSeq; seq++) {
+                byte[] data = buffer.get(seq);
+                if (data != null) {
+                    Long storedTimestamp = timestamps.get(seq);
+                    Position pos = new Position(seq, storedTimestamp != null ? storedTimestamp : 0);
+                    sink.next(new Record(pos, data));
+                }
+            }
+            sink.complete();
+        });
     }
 
     private void ensureOpen() {

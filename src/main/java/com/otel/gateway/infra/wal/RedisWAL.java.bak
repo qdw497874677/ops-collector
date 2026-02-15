@@ -1,0 +1,291 @@
+package com.otel.gateway.infra.wal;
+
+import com.otel.gateway.domain.service.DataPersistence;
+import com.otel.gateway.domain.service.Position;
+import com.otel.gateway.domain.model.DataPoint;
+import io.lettuce.core.RedisClient;
+import io.lettuce.core.RedisURI;
+import io.lettuce.core.api.StatefulRedisConnection;
+import io.lettuce.core.api.sync.RedisCommands;
+import io.lettuce.core.codec.ByteArrayCodec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.core.publisher.SynchronousSink;
+import reactor.core.publisher.FluxSink;
+
+import java.nio.ByteBuffer;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * Redis-based durable data persistence using WAL (Write-Ahead Log) pattern.
+ *
+ * <p><b>Core Responsibility:</b> Durable data storage before window computation.</p>
+ *
+ * <p><b>Design Principles:</b></p>
+ * <ul>
+ *   <li>Pure persistence: No window computation logic</li>
+ *   <li>FIFO guarantee: Redis Streams ensure ordering</li>
+ *   <li>Crash recovery: Data survives process restart</li>
+ *   <li>Distributed: Multiple consumers from same WAL</li>
+ * </ul>
+ *
+ * <p><b>Architecture Role:</b></p>
+ * <pre>
+ * DataPersistence (interface) ← RedisWAL implements
+ *         ↓
+ *   Pure persistence: No window state management
+ *   Pure persistence: No aggregation logic
+ * </pre>
+ *
+ * @author OpenTelemetry Gateway Team
+ * @since 1.0.0
+ */
+public class RedisWAL implements DataPersistence {
+
+    private static final Logger logger = LoggerFactory.getLogger(RedisWAL.class);
+
+    private final String host;
+    private final int port;
+    private final String streamKeyPrefix;
+    private final Duration connectTimeout;
+    private final long maxSizeBytes;
+
+    private final RedisClient client;
+    private StatefulRedisConnection<String, byte[]> connection;
+    private RedisCommands<String, byte[]> commands;
+    private volatile boolean closed = false;
+
+    /**
+     * Creates Redis WAL instance.
+     *
+     * @param host Redis server host
+     * @param port Redis server port
+     * @param streamKeyPrefix Prefix for stream keys (e.g., "wal:stream:")
+     * @param connectTimeout Connection timeout
+     * @param maxSizeBytes Maximum size in bytes (0 = unlimited)
+     */
+    public RedisWAL(String host, int port, String streamKeyPrefix, Duration connectTimeout, long maxSizeBytes) {
+        this.host = host;
+        this.port = port;
+        this.streamKeyPrefix = streamKeyPrefix;
+        this.connectTimeout = connectTimeout;
+        this.maxSizeBytes = maxSizeBytes;
+
+        RedisURI uri = RedisURI.create("redis://" + host + ":" + port);
+        this.client = RedisClient.create(uri);
+        this.connection = client.connect(new ByteArrayCodec());
+        this.commands = connection.sync();
+
+        logger.info("RedisWAL connected to {}:{}", host, port);
+    }
+
+    @Override
+    public Flux<DataPoint> readFrom(Position startPosition) {
+        if (closed) {
+            return Flux.error(new IllegalStateException("WAL is closed"));
+        }
+
+        logger.debug("Reading from WAL, position={}", startPosition);
+
+        return Flux.create(sink -> {
+            Thread.startVirtualCoroutine(() -> {
+                try {
+                    List<DataPoint> batch = new ArrayList<>();
+                    long lastTimestamp = System.currentTimeMillis();
+
+                    // Read from all streams (simplified for partitioning)
+                    // In production: Use XREADGROUP with consumer groups
+                    for (String streamKey : discoverStreams()) {
+                        List<java.util.Map.Entry<String, List<java.util.Map.Entry<String, byte[]>>>> streamData =
+                            commands.xrevrange(streamKey, 0, -1);
+
+                        for (var entries : streamData) {
+                            for (var entry : entries.getValue()) {
+                                try {
+                                    DataPoint dp = deserializeEntry(entry);
+                                    batch.add(dp);
+                                    lastTimestamp = Math.max(lastTimestamp, dp.getTimestamp());
+                                } catch (Exception e) {
+                                    logger.error("Failed to deserialize entry at {}", entry.getKey(), e);
+                                }
+                            }
+                        }
+                    }
+
+                    // Sort by timestamp to ensure FIFO
+                    batch.sort(Comparator.comparingLong(DataPoint::getTimestamp));
+
+                    // Emit in batch
+                    if (!batch.isEmpty()) {
+                        sink.next(batch);
+                    }
+                    sink.complete();
+
+                } catch (Exception e) {
+                    sink.error(e);
+                }
+            });
+        }).doOnSubscribe(sub -> logger.debug("Started reading from WAL"));
+    }
+
+    @Override
+    public Mono<Position> append(DataPoint data) {
+        if (closed) {
+            return Mono.error(new IllegalStateException("WAL is closed"));
+        }
+
+        return Mono.fromCallable(() -> {
+            try {
+                String streamKey = determineStreamKey(data);
+                byte[] serialized = serializeDataPoint(data);
+
+                // Add to Redis Stream
+                String recordId = commands.xadd(
+                    streamKey,
+                    java.util.Map.of(
+                        "trace_id", data.getTraceId(),
+                        "timestamp", String.valueOf(data.getTimestamp())
+                    ),
+                    serialized
+                );
+
+                long timestamp = data.getTimestamp();
+                Position pos = Position.of(commands.xlen(streamKey), timestamp);
+
+                logger.debug("Appended to WAL: stream={}, id={}, position={}", streamKey, recordId, pos.getValue());
+                return pos;
+
+            } catch (Exception e) {
+                logger.error("Failed to append to WAL: traceId={}", data.getTraceId(), e);
+                throw e;
+            }
+        });
+    }
+
+    @Override
+    public Mono<Position> getCurrentPosition() {
+        return Mono.fromCallable(() -> {
+            try {
+                long totalSize = 0;
+                long lastTimestamp = 0;
+
+                for (String streamKey : discoverStreams()) {
+                    Long size = commands.xlen(streamKey);
+                    totalSize += size;
+
+                    // Get latest entry for timestamp
+                    List<Map.Entry<String, List<Map.Entry<String, byte[]>>>> last =
+                        commands.xrevrange(streamKey, 0, 0);
+
+                    if (!last.isEmpty()) {
+                        for (var entry : last.get(0).getValue()) {
+                            String tsStr = new String(entry.getValue());
+                            lastTimestamp = Math.max(lastTimestamp, Long.parseLong(tsStr));
+                        }
+                    }
+                }
+
+                return Position.of(totalSize, lastTimestamp);
+            } catch (Exception e) {
+                logger.error("Failed to get current position", e);
+                throw e;
+            }
+        });
+    }
+
+    @Override
+    public void close() {
+        if (closed) {
+            return;
+        }
+
+        closed = true;
+        try {
+            if (connection != null) {
+                connection.close();
+            }
+            if (client != null) {
+                client.shutdown();
+            }
+            logger.info("RedisWAL closed");
+        } catch (Exception e) {
+            logger.error("Error closing RedisWAL", e);
+        }
+    }
+
+    /**
+     * Determines stream key for data point.
+     *
+     * <p>Simple partitioning by service.name. Can be extended for
+     * more sophisticated strategies.</p>
+     *
+     * @param data Data point
+     * @return Stream key
+     */
+    private String determineStreamKey(DataPoint data) {
+        String serviceName = data.getAttributes().getOrDefault("service.name", "default");
+        return streamKeyPrefix + serviceName;
+    }
+
+    /**
+     * Discovers all available WAL streams.
+     *
+     * @return List of stream keys
+     */
+    private List<String> discoverStreams() {
+        try {
+            return commands.keys(streamKeyPrefix + "*");
+        } catch (Exception e) {
+            logger.error("Failed to discover streams", e);
+            return java.util.List.of();
+        }
+    }
+
+    /**
+     * Serializes DataPoint to bytes.
+     *
+     * <p>Format: JSON for readability (can be optimized to binary)</p>
+     */
+    private byte[] serializeDataPoint(DataPoint data) {
+        try {
+            com.fasterxml.jackson.databind.ObjectMapper mapper =
+                new com.fasterxml.jackson.databind.ObjectMapper();
+
+            java.util.Map<String, Object> map = new java.util.HashMap<>();
+            map.put("trace_id", data.getTraceId());
+            map.put("timestamp", data.getTimestamp());
+            map.put("attributes", data.getAttributes());
+
+            return mapper.writeValueAsBytes(map);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to serialize DataPoint", e);
+        }
+    }
+
+    /**
+     * Deserializes DataPoint from WAL entry.
+     */
+    private DataPoint deserializeEntry(java.util.Map.Entry<String, byte[]> entry) throws Exception {
+        String valueStr = new String(entry.getValue());
+        com.fasterxml.jackson.databind.ObjectMapper mapper =
+            new com.fasterxml.jackson.databind.ObjectMapper();
+
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> map = mapper.readValue(valueStr, java.util.Map.class);
+
+        String traceId = (String) map.get("trace_id");
+        long timestamp = ((Number) map.get("timestamp")).longValue();
+
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, String> attributes = (java.util.Map<String, String>) map.get("attributes");
+
+        return new DataPoint(traceId, timestamp, attributes);
+    }
+}

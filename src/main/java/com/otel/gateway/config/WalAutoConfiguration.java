@@ -54,19 +54,17 @@ public class WalAutoConfiguration {
     }
 
     /**
-     * 解析WAL类型。
+     * Parse WAL type.
      *
-     * @param type 类型字符串
-     * @return WAL类型
+     * @param type Type string
+     * @return WAL type
      */
     private WALFactory.WALType parseWalType(String type) {
         if ("memory".equalsIgnoreCase(type)) {
             return WALFactory.WALType.MEMORY;
-        } else if ("redis".equalsIgnoreCase(type)) {
-            return WALFactory.WALType.REDIS;
         }
         throw new IllegalArgumentException(
-            "Unknown WAL type: " + type + ". Supported types: memory, redis");
+            "Unknown WAL type: " + type + ". Supported types: memory");
     }
     
     /**

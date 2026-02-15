@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.otel.gateway.app.service.IWindowEngine;
 import com.otel.gateway.domain.model.DataPoint;
+import com.otel.gateway.infra.wal.IWAL;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,12 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.Base64;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -34,18 +41,22 @@ class HttpReceiverAdapterTest {
 
     private HttpReceiverAdapter adapter;
     private IWindowEngine mockWindowEngine;
+    private IWAL mockWAL;
     private int testPort = 58080;
     private HttpClient httpClient;
 
     @BeforeEach
     void setUp() {
         mockWindowEngine = mock(IWindowEngine.class);
+        mockWAL = mock(IWAL.class);
         when(mockWindowEngine.process(any(Flux.class)))
             .thenReturn(Flux.empty());
         when(mockWindowEngine.getCurrentWatermark())
             .thenReturn(0L);
         when(mockWindowEngine.close())
             .thenReturn(Mono.empty());
+        when(mockWAL.append(any(byte[].class)))
+            .thenReturn(CompletableFuture.completedFuture(null));
         httpClient = HttpClient.newHttpClient();
     }
 
@@ -62,27 +73,34 @@ class HttpReceiverAdapterTest {
 
     @Test
     void testConstructorWithValidParameters() {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         assertNotNull(adapter);
     }
 
     @Test
     void testConstructorWithNullWindowEngine() {
         assertThrows(NullPointerException.class, () -> {
-            new HttpReceiverAdapter(testPort, null);
+            new HttpReceiverAdapter(testPort, null, mockWAL);
+        });
+    }
+
+    @Test
+    void testConstructorWithNullWAL() {
+        assertThrows(NullPointerException.class, () -> {
+            new HttpReceiverAdapter(testPort, mockWindowEngine, null);
         });
     }
 
     @Test
     void testStartServer() throws IOException {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         adapter.start();
         assertNotNull(adapter.getDataStream());
     }
 
     @Test
     void testGetDataStreamReturnsNotNull() throws IOException {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         adapter.start();
         Flux<DataPoint> stream = adapter.getDataStream();
         assertNotNull(stream);
@@ -90,14 +108,14 @@ class HttpReceiverAdapterTest {
 
     @Test
     void testStopServer() throws IOException, InterruptedException {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         adapter.start();
         adapter.stop();
     }
 
     @Test
     void testStartMultipleTimes() throws IOException {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         adapter.start();
         assertThrows(IllegalStateException.class, () -> {
             adapter.start();
@@ -106,7 +124,7 @@ class HttpReceiverAdapterTest {
 
     @Test
     void testStopWithoutStart() throws InterruptedException {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         assertThrows(IllegalStateException.class, () -> {
             adapter.stop();
         });
@@ -114,7 +132,7 @@ class HttpReceiverAdapterTest {
 
     @Test
     void testGetDataStreamBeforeStart() {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         assertThrows(IllegalStateException.class, () -> {
             adapter.getDataStream();
         });
@@ -122,7 +140,7 @@ class HttpReceiverAdapterTest {
 
     @Test
     void testConvertJsonToDataPoints() throws Exception {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
 
         byte[] traceId = new byte[16];
         for (int i = 0; i < 16; i++) {
@@ -171,7 +189,7 @@ class HttpReceiverAdapterTest {
 
     @Test
     void testConvertEmptyJson() throws Exception {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
 
         String jsonBody = "{\"resourceSpans\": []}";
 
@@ -182,7 +200,7 @@ class HttpReceiverAdapterTest {
 
     @Test
     void testConvertSpanWithoutTraceId() throws Exception {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
 
         String jsonBody = """
             {
@@ -210,7 +228,7 @@ class HttpReceiverAdapterTest {
 
     @Test
     void testConvertSpanWithAttributes() throws Exception {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
 
         byte[] traceId = new byte[16];
         String traceIdBase64 = Base64.getEncoder().encodeToString(traceId);
@@ -254,7 +272,7 @@ class HttpReceiverAdapterTest {
 
     @Test
     void testConvertMultipleSpans() throws Exception {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
 
         byte[] traceId = new byte[16];
         String traceIdBase64 = Base64.getEncoder().encodeToString(traceId);
@@ -289,7 +307,7 @@ class HttpReceiverAdapterTest {
 
     @Test
     void testHttpPostEndpoint() throws Exception {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         adapter.start();
 
         byte[] traceId = new byte[16];
@@ -335,7 +353,7 @@ class HttpReceiverAdapterTest {
 
     @Test
     void testHttpPostWithTrailingSlash() throws Exception {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         adapter.start();
 
         String jsonBody = "{\"resourceSpans\": []}";
@@ -354,7 +372,7 @@ class HttpReceiverAdapterTest {
 
     @Test
     void testHttpPostWithInvalidJson() throws Exception {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         adapter.start();
 
         String jsonBody = "invalid json";
@@ -373,7 +391,7 @@ class HttpReceiverAdapterTest {
 
     @Test
     void testDataStreamEmitsDataPoints() throws Exception {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         adapter.start();
 
         List<DataPoint> received = new ArrayList<>();
@@ -424,7 +442,7 @@ class HttpReceiverAdapterTest {
     @Test
     @Timeout(5)
     void testConcurrentAccess() throws Exception {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         adapter.start();
 
         List<Thread> threads = new ArrayList<>();
@@ -445,7 +463,7 @@ class HttpReceiverAdapterTest {
 
     @Test
     void testMultipleHttpPostRequests() throws Exception {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         adapter.start();
 
         AtomicInteger counter = new AtomicInteger(0);
@@ -491,7 +509,7 @@ class HttpReceiverAdapterTest {
 
     @Test
     void testConvertSpanWithDoubleAttribute() throws Exception {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
 
         byte[] traceId = new byte[16];
         String traceIdBase64 = Base64.getEncoder().encodeToString(traceId);
@@ -529,7 +547,7 @@ class HttpReceiverAdapterTest {
 
     @Test
     void testConvertSpanWithBoolAttribute() throws Exception {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
 
         byte[] traceId = new byte[16];
         String traceIdBase64 = Base64.getEncoder().encodeToString(traceId);
@@ -567,7 +585,7 @@ class HttpReceiverAdapterTest {
 
     @Test
     void testBackpressureHandling() throws Exception {
-        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new HttpReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         adapter.start();
 
         byte[] traceId = new byte[16];

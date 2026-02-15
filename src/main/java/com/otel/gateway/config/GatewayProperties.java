@@ -21,6 +21,7 @@ public class GatewayProperties {
     private List<ProcessorConfig> processors = new ArrayList<>();
     private List<ExporterConfig> exporters = new ArrayList<>();
     private AggregationPropertiesConfig aggregation = new AggregationPropertiesConfig();
+    private PositionConfig position = new PositionConfig();
     
     public ReceiversConfig getReceivers() { return receivers; }
     public void setReceivers(ReceiversConfig receivers) { this.receivers = receivers; }
@@ -39,6 +40,9 @@ public class GatewayProperties {
     
     public AggregationPropertiesConfig getAggregation() { return aggregation; }
     public void setAggregation(AggregationPropertiesConfig aggregation) { this.aggregation = aggregation; }
+    
+    public PositionConfig getPosition() { return position; }
+    public void setPosition(PositionConfig position) { this.position = position; }
     
     public static class ReceiversConfig {
         private OtlpConfig otlp = new OtlpConfig();
@@ -81,12 +85,15 @@ public class GatewayProperties {
         private String type = "session";
         private SessionConfig session = new SessionConfig();
         private WatermarkConfig watermark = new WatermarkConfig();
+        private ProcessingConfig processing = new ProcessingConfig();
         public String getType() { return type; }
         public void setType(String type) { this.type = type; }
         public SessionConfig getSession() { return session; }
         public void setSession(SessionConfig session) { this.session = session; }
         public WatermarkConfig getWatermark() { return watermark; }
         public void setWatermark(WatermarkConfig watermark) { this.watermark = watermark; }
+        public ProcessingConfig getProcessing() { return processing; }
+        public void setProcessing(ProcessingConfig processing) { this.processing = processing; }
     }
     
     public static class SessionConfig {
@@ -102,6 +109,12 @@ public class GatewayProperties {
         private Duration allowedLateness = Duration.ofSeconds(60);
         public Duration getAllowedLateness() { return allowedLateness; }
         public void setAllowedLateness(Duration allowedLateness) { this.allowedLateness = allowedLateness; }
+    }
+    
+    public static class ProcessingConfig {
+        private String mode = "DIRECT";
+        public String getMode() { return mode; }
+        public void setMode(String mode) { this.mode = mode; }
     }
     
     public static class WalConfig {
@@ -172,5 +185,11 @@ public class GatewayProperties {
         
         public Map<String, String> getAttributeStrategies() { return attributeStrategies; }
         public void setAttributeStrategies(Map<String, String> attributeStrategies) { this.attributeStrategies = attributeStrategies; }
+    }
+    
+    public static class PositionConfig {
+        private String persistence = "memory";
+        public String getPersistence() { return persistence; }
+        public void setPersistence(String persistence) { this.persistence = persistence; }
     }
 }
