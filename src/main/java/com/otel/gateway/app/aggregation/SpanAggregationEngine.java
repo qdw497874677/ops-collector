@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -89,13 +90,9 @@ public class SpanAggregationEngine implements IWindower<AggregatedSpan> {
     }
 
     public Set<AggregatedSpan> checkTimeouts() {
-        Set<AggregatedSpan> result = Collections.emptySet();
+        Set<AggregatedSpan> result = new HashSet<>();
         for (AggregationKey key : states.keySet()) {
-            result = Set.copyOf(Collections.unmodifiableSet(
-                new java.util.HashSet<>(result) {{
-                    addAll(checkTrigger(key));
-                }}
-            ));
+            result.addAll(checkTrigger(key));
         }
         return result;
     }
