@@ -53,30 +53,58 @@ public class SpanAggregationEngine implements IWindower<AggregatedSpan> {
 
     @Override
     public AggregatedSpan merge(AggregatedSpan s1, AggregatedSpan s2) {
-        // TODO: Implement for delayed data
-        throw new UnsupportedOperationException("merge not yet implemented");
+        if (s1 == null) {
+            return s2;
+        }
+        if (s2 == null) {
+            return s1;
+        }
+        if (!s1.getKey().equals(s2.getKey())) {
+            throw new IllegalArgumentException("Cannot merge spans with different keys");
+        }
+
+        var mergedAttrs = new java.util.HashMap<>(s1.getMergedAttributes());
+        mergedAttrs.putAll(s2.getMergedAttributes());
+
+        long mergedDuration = Math.max(s1.getDuration(), s2.getDuration());
+
+        TriggerType mergedTrigger = s1.getTriggerType() == TriggerType.ATTRIBUTE || 
+                                 s2.getTriggerType() == TriggerType.ATTRIBUTE
+                                 ? TriggerType.ATTRIBUTE 
+                                 : TriggerType.TIMEOUT;
+
+        return new AggregatedSpan(
+            s1.getKey(),
+            java.util.Map.copyOf(mergedAttrs),
+            mergedDuration,
+            mergedTrigger
+        );
     }
 
     private Set<AggregatedSpan> checkTrigger(AggregationKey key) {
-        AggregationState state = states.get(key);
-        if (state == null) {
-            return Collections.emptySet();
-        }
-
-        // 1. Attribute trigger: check for end window attribute
-        if (config.getEndWindowAttribute() != null) {
-            if (state.hasAttribute(config.getEndWindowAttribute())) {
-                return emitAndRemove(key, state, TriggerType.ATTRIBUTE);
+        // Use compute() to atomically check and trigger
+        return states.compute(key, (k, state) -> {
+            if (state == null) {
+                return null;
             }
-        }
 
-        // 2. Time trigger: check max window duration
-        long windowDuration = System.currentTimeMillis() - state.getStartTime();
-        if (windowDuration >= config.getMaxWindowDuration().toMillis()) {
-            return emitAndRemove(key, state, TriggerType.TIMEOUT);
-        }
+            // 1. Attribute trigger: check for end window attribute
+            if (config.getEndWindowAttribute() != null && state.hasAttribute(config.getEndWindowAttribute())) {
+                AggregatedSpan span = state.toAggregatedSpan(TriggerType.ATTRIBUTE);
+                states.remove(k);
+                return Collections.singleton(span);
+            }
 
-        return Collections.emptySet();
+            // 2. Time trigger: check max window duration
+            long windowDuration = System.currentTimeMillis() - state.getStartTime();
+            if (windowDuration >= config.getMaxWindowDuration().toMillis()) {
+                AggregatedSpan span = state.toAggregatedSpan(TriggerType.TIMEOUT);
+                states.remove(k);
+                return Collections.singleton(span);
+            }
+
+            return null;
+        });
     }
 
     private Set<AggregatedSpan> emitAndRemove(
@@ -90,8 +118,11 @@ public class SpanAggregationEngine implements IWindower<AggregatedSpan> {
     }
 
     public Set<AggregatedSpan> checkTimeouts() {
+        // Create snapshot of keys to avoid ConcurrentModificationException
+        Set<AggregationKey> keySnapshot = new java.util.HashSet<>(states.keySet());
+        
         Set<AggregatedSpan> result = new HashSet<>();
-        for (AggregationKey key : states.keySet()) {
+        for (AggregationKey key : keySnapshot) {
             result.addAll(checkTrigger(key));
         }
         return result;

@@ -19,8 +19,11 @@ public class AggregationKey {
     }
 
     public static AggregationKey from(DataPoint dataPoint, List<String> groupByAttributes) {
+        if (dataPoint == null) {
+            throw new IllegalArgumentException("DataPoint cannot be null");
+        }
         String traceId = dataPoint.getAttributes().get("traceId");
-        
+         
         Map<String, String> values = groupByAttributes.stream()
             .collect(Collectors.toMap(
                 attr -> attr,
