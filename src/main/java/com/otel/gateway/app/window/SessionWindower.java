@@ -41,7 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
  */
-public class SessionWindower implements IWindower {
+public class SessionWindower implements IWindower<Window> {
 
     /** 会话间隔时长. */
     private final Duration sessionGap;

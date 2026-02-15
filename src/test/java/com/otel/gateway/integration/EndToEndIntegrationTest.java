@@ -173,7 +173,7 @@ class EndToEndIntegrationTest {
         assertEquals(400, response.statusCode());
     }
 
-    private static class TestWindower implements IWindower {
+    private static class TestWindower implements IWindower<Window> {
         private final AtomicInteger dataPointCount = new AtomicInteger(0);
         private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
 
