@@ -1,0 +1,390 @@
+package com.otel.gateway.infra.wal;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.otel.gateway.app.partition.PartitionManager;
+import com.otel.gateway.infra.redis.RedisInstanceRegistry;
+import io.lettuce.core.RedisClient;
+import io.lettuce.core.api.StatefulRedisConnection;
+import io.lettuce.core.codec.ByteArrayCodec;
+import io.lettuce.core.codec.RedisCodec;
+import io.lettuce.core.codec.StringCodec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.FluxSink;
+
+import java.nio.ByteBuffer;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+
+/**
+ * 基于Redis Lists的WAL实现
+ * COLA: Infrastructure层
+ *
+ * <p>支持自动分区分配和手动分区模式，使用Jackson解析JSON。</p>
+ */
+public class RedisWAL implements IWAL {
+
+    private static final Logger logger = LoggerFactory.getLogger(RedisWAL.class);
+    private static final ObjectMapper objectMapper = new ObjectMapper();
+    private static final long POLL_INTERVAL_MS = 100;
+
+    private final RedisClient redisClient;
+    private final WALConfig config;
+    private final StatefulRedisConnection<String, byte[]> connection;
+    private volatile boolean closed = false;
+
+    private final RedisInstanceRegistry instanceRegistry;
+    private final PartitionManager partitionManager;
+
+    /**
+     * 创建RedisWAL实例
+     *
+     * @param redisClient Lettuce Redis客户端
+     * @param config WAL配置
+     */
+    public RedisWAL(RedisClient redisClient, WALConfig config) {
+        this.redisClient = redisClient;
+        this.config = config;
+        // Create a codec that uses String for keys and byte[] for values
+        RedisCodec<String, byte[]> codec = new RedisCodec<String, byte[]>() {
+            private final StringCodec stringCodec = StringCodec.UTF8;
+            private final ByteArrayCodec byteArrayCodec = ByteArrayCodec.INSTANCE;
+
+            @Override
+            public String decodeKey(ByteBuffer bytes) {
+                return stringCodec.decodeKey(bytes);
+            }
+
+            @Override
+            public byte[] decodeValue(ByteBuffer bytes) {
+                return byteArrayCodec.decodeValue(bytes);
+            }
+
+            @Override
+            public ByteBuffer encodeKey(String key) {
+                return stringCodec.encodeKey(key);
+            }
+
+            @Override
+            public ByteBuffer encodeValue(byte[] value) {
+                return byteArrayCodec.encodeValue(value);
+            }
+        };
+        this.connection = redisClient.connect(codec);
+
+        try {
+            if (config.isAutoPartitioning()) {
+                this.instanceRegistry = new RedisInstanceRegistry(
+                        redisClient,
+                        config.getInstanceSetKey(),
+                        config.getHeartbeatIntervalSeconds()
+                );
+                this.instanceRegistry.register(config.getInstanceId());
+
+                this.partitionManager = new PartitionManager(
+                        instanceRegistry,
+                        config.getInstanceId(),
+                        config.getPartitionCount()
+                );
+
+                logger.info("RedisWAL initialized in AUTO mode for instance: {}",
+                        config.getInstanceId());
+            } else {
+                this.instanceRegistry = null;
+                this.partitionManager = null;
+                logger.info("RedisWAL initialized in MANUAL mode");
+            }
+        } catch (Exception e) {
+            this.connection.close();
+            throw e;
+        }
+    }
+
+    /**
+     * 将数据追加到WAL中
+     *
+     * <p>数据会被解析为JSON格式，提取trace_id字段来确定分区，
+     * 然后将数据追加到对应分区的Redis List中。</p>
+     *
+     * @param data 要追加的数据，必须是有效的JSON格式
+     * @return 包含分区ID、序列号和时间戳的Position对象
+     * @throws IllegalStateException 如果WAL已关闭
+     * @throws RuntimeException 如果数据解析或追加失败
+     */
+    @Override
+    public CompletableFuture<Position> append(byte[] data) {
+        if (closed) {
+            return CompletableFuture.failedFuture(new IllegalStateException("WAL is closed"));
+        }
+
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                JsonNode jsonNode = objectMapper.readTree(data);
+                String traceId = jsonNode.path("trace_id").asText("unknown");
+                long timestamp = jsonNode.path("timestamp").asLong(System.currentTimeMillis());
+
+                int partitionId = Math.abs(traceId.hashCode()) % config.getPartitionCount();
+                String key = config.getKeyPrefix() + ":" + partitionId;
+
+                connection.sync().lpush(key, data);
+                long sequence = connection.sync().llen(key);
+
+                return new Position(partitionId, sequence, timestamp);
+            } catch (Exception e) {
+                logger.error("Failed to append data to WAL", e);
+                throw new RuntimeException("Failed to append data", e);
+            }
+        }, getExecutor());
+    }
+
+    /**
+     * 读取WAL中的所有数据
+     *
+     * <p>在自动分区模式下，只读取分配给当前实例的分区；
+     * 在手动模式下，读取所有分区。每个分区使用独立线程消费。</p>
+     *
+     * @return 包含所有记录的响应式流
+     * @throws IllegalStateException 如果WAL已关闭
+     */
+    @Override
+    public Flux<Record> readAll() {
+        if (closed) {
+            return Flux.error(new IllegalStateException("WAL is closed"));
+        }
+
+        List<Integer> partitions;
+        if (config.isAutoPartitioning()) {
+            partitions = partitionManager.getMyPartitions();
+        } else {
+            partitions = new ArrayList<>();
+            for (int i = 0; i < config.getPartitionCount(); i++) {
+                partitions.add(i);
+            }
+        }
+
+        List<Flux<Record>> partitionFluxes = new ArrayList<>();
+        for (int partitionId : partitions) {
+            partitionFluxes.add(Flux.create(sink -> {
+                Runnable task = () -> consumePartition(partitionId, sink);
+                if (config.getExecutor() != null) {
+                    config.getExecutor().execute(task);
+                } else {
+                    Thread thread = new Thread(task);
+                    thread.setDaemon(true);
+                    thread.start();
+                }
+            }));
+        }
+
+        return Flux.merge(partitionFluxes);
+    }
+
+    private void consumePartition(int partitionId, FluxSink<Record> sink) {
+        String key = config.getKeyPrefix() + ":" + partitionId;
+        logger.debug("Consuming partition: {}", partitionId);
+
+        try {
+            while (!closed && !sink.isCancelled()) {
+                byte[] data = connection.sync().rpop(key);
+                if (data != null) {
+                    try {
+                        JsonNode jsonNode = objectMapper.readTree(data);
+                        long timestamp = jsonNode.path("timestamp").asLong(System.currentTimeMillis());
+                        Position position = new Position(partitionId, 0, timestamp);
+                        Record record = new Record(position, data);
+                        sink.next(record);
+                    } catch (Exception e) {
+                        logger.error("Failed to parse record from partition: {}", partitionId, e);
+                        sink.error(e);
+                        return;
+                    }
+                } else {
+                    try {
+                        Thread.sleep(POLL_INTERVAL_MS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            }
+            sink.complete();
+        } catch (Exception e) {
+            logger.error("Error consuming partition: {}", partitionId, e);
+            sink.error(e);
+        }
+    }
+
+    /**
+     * 从指定位置读取记录（当前未实现）
+     *
+     * @param position 起始位置
+     * @param limit 读取的最大记录数
+     * @return 空列表（当前未实现）
+     */
+    @Override
+    public CompletableFuture<List<Record>> read(Position position, int limit) {
+        return CompletableFuture.completedFuture(List.of());
+    }
+
+    /**
+     * 确认记录已被处理（当前未实现）
+     *
+     * @param position 要确认的位置
+     * @return 输入的位置（当前未实现）
+     */
+    @Override
+    public CompletableFuture<Position> ack(Position position) {
+        return CompletableFuture.completedFuture(position);
+    }
+
+    /**
+     * 保存状态到Redis
+     *
+     * @param key 状态键
+     * @param state 状态数据
+     * @return 完成信号
+     * @throws RuntimeException 如果保存失败
+     */
+    @Override
+    public CompletableFuture<Void> saveState(String key, byte[] state) {
+        return CompletableFuture.runAsync(() -> {
+            try (StatefulRedisConnection<byte[], byte[]> conn =
+                         redisClient.connect(ByteArrayCodec.INSTANCE)) {
+                byte[] stateKey = ("wal:state:" + key).getBytes();
+                conn.sync().set(stateKey, state);
+            } catch (Exception e) {
+                logger.error("Failed to save state: {}", key, e);
+                throw new RuntimeException("Failed to save state", e);
+            }
+        }, getExecutor());
+    }
+
+    /**
+     * 从Redis加载状态
+     *
+     * @param key 状态键
+     * @return 状态数据，如果不存在则返回null
+     * @throws RuntimeException 如果加载失败
+     */
+    @Override
+    public CompletableFuture<byte[]> loadState(String key) {
+        return CompletableFuture.supplyAsync(() -> {
+            try (StatefulRedisConnection<byte[], byte[]> conn =
+                         redisClient.connect(ByteArrayCodec.INSTANCE)) {
+                byte[] stateKey = ("wal:state:" + key).getBytes();
+                return conn.sync().get(stateKey);
+            } catch (Exception e) {
+                logger.error("Failed to load state: {}", key, e);
+                throw new RuntimeException("Failed to load state", e);
+            }
+        }, getExecutor());
+    }
+
+    /**
+     * 获取WAL已使用的存储大小
+     *
+     * <p>通过累加所有分区中记录的数量来计算。</p>
+     *
+     * @return 记录总数
+     * @throws RuntimeException 如果查询失败
+     */
+    @Override
+    public CompletableFuture<Long> getUsedSize() {
+        return CompletableFuture.supplyAsync(() -> {
+            try (StatefulRedisConnection<byte[], byte[]> conn =
+                         redisClient.connect(ByteArrayCodec.INSTANCE)) {
+                long total = 0;
+                for (int i = 0; i < config.getPartitionCount(); i++) {
+                    byte[] partitionKey = (config.getKeyPrefix() + ":" + i).getBytes();
+                    total += conn.sync().llen(partitionKey);
+                }
+                return total;
+            } catch (Exception e) {
+                logger.error("Failed to get used size", e);
+                throw new RuntimeException("Failed to get used size", e);
+            }
+        }, getExecutor());
+    }
+
+    /**
+     * 获取WAL最大存储大小
+     *
+     * @return 配置的最大内存字节数
+     */
+    @Override
+    public CompletableFuture<Long> getMaxSize() {
+        return CompletableFuture.completedFuture(config.getMaxMemoryBytes());
+    }
+
+    /**
+     * 检查WAL健康状态
+     *
+     * <p>通过发送PING命令检查Redis连接是否正常。</p>
+     *
+     * @return 健康状态对象，包含是否健康、状态消息、已用大小和最大大小
+     */
+    @Override
+    public CompletableFuture<HealthStatus> health() {
+        return CompletableFuture.supplyAsync(() -> {
+            if (closed) {
+                return new HealthStatus(false, "WAL is closed", 0, config.getMaxMemoryBytes());
+            }
+
+            try {
+                String pong = connection.sync().ping();
+                if ("PONG".equals(pong)) {
+                    return new HealthStatus(true, "Healthy", 0, config.getMaxMemoryBytes());
+                } else {
+                    return new HealthStatus(false, "Unexpected ping response: " + pong,
+                            0, config.getMaxMemoryBytes());
+                }
+            } catch (Exception e) {
+                logger.error("Health check failed", e);
+                return new HealthStatus(false, "Health check failed: " + e.getMessage(),
+                        0, config.getMaxMemoryBytes());
+            }
+        }, getExecutor());
+    }
+
+    /**
+     * 关闭WAL并释放资源
+     *
+     * <p>关闭顺序：分区管理器 -> 实例注册器 -> Redis连接。</p>
+     *
+     * @return 完成信号
+     */
+    @Override
+    public CompletableFuture<Void> close() {
+        return CompletableFuture.runAsync(() -> {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            logger.info("Closing RedisWAL");
+
+            if (partitionManager != null) {
+                partitionManager.close();
+            }
+
+            if (instanceRegistry != null) {
+                instanceRegistry.close();
+            }
+
+            connection.close();
+            logger.info("RedisWAL closed");
+        }, getExecutor());
+    }
+
+    private Executor getExecutor() {
+        Executor executor = config.getExecutor();
+        if (executor == null) {
+            return Runnable::run;
+        }
+        return executor;
+    }
+}

@@ -26,6 +26,8 @@ public final class WALConfig {
     private final String instanceSetKey;
     /** 心跳间隔（秒）. */
     private final long heartbeatIntervalSeconds;
+    /** 分区总数. */
+    private final int partitionCount;
 
     private WALConfig(final Builder builder) {
         this.host = builder.host;
@@ -37,6 +39,7 @@ public final class WALConfig {
         this.instanceId = builder.instanceId;
         this.instanceSetKey = builder.instanceSetKey;
         this.heartbeatIntervalSeconds = builder.heartbeatIntervalSeconds;
+        this.partitionCount = builder.partitionCount;
     }
 
     /**
@@ -121,6 +124,14 @@ public final class WALConfig {
     }
 
     /**
+     * 获取分区总数.
+     * @return 分区总数，默认为16
+     */
+    public int getPartitionCount() {
+        return partitionCount;
+    }
+
+    /**
      * Builder模式构建WALConfig.
      */
     public static class Builder {
@@ -134,6 +145,7 @@ public final class WALConfig {
         private String instanceId;
         private String instanceSetKey = "wal:instances";
         private long heartbeatIntervalSeconds = 5;
+        private int partitionCount = 16;
 
         /**
          * 设置Redis主机地址.
@@ -226,12 +238,25 @@ public final class WALConfig {
         }
 
         /**
+         * 设置分区总数.
+         * @param partitionCount 分区总数
+         * @return this
+         */
+        public Builder partitionCount(final int partitionCount) {
+            this.partitionCount = partitionCount;
+            return this;
+        }
+
+        /**
          * 构建WALConfig实例.
          * @return WALConfig实例
          */
         public WALConfig build() {
             if (maxMemoryBytes <= 0) {
                 throw new IllegalArgumentException("maxMemoryBytes must be positive");
+            }
+            if (partitionCount <= 0) {
+                throw new IllegalArgumentException("partitionCount must be positive");
             }
             return new WALConfig(this);
         }
