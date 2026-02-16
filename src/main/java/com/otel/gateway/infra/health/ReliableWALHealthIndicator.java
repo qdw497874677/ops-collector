@@ -47,8 +47,8 @@ public class ReliableWALHealthIndicator implements HealthIndicator {
             builder.withDetail("partition." + partitionId + ".pending", pendingSize);
 
             if (pendingSize > PENDING_WARN_THRESHOLD) {
-                builder = Health.down()
-                        .withDetail("warning", "High pending size for partition " + partitionId);
+                builder = builder.down()
+                        .withDetail("partition." + partitionId + ".warning", "High pending size");
             }
         }
 
