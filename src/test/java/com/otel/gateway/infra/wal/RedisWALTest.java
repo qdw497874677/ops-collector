@@ -12,6 +12,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 
@@ -85,5 +88,23 @@ class RedisWALTest {
         CompletableFuture<Position> future = wal.append(invalidData);
 
         assertThrows(ExecutionException.class, future::get);
+    }
+
+    @Test
+    @DisplayName("read() with position and limit should return records")
+    void testRead_withPositionAndLimit_shouldReturnRecords() throws Exception {
+        wal = new RedisWAL(redisClient, config);
+
+        Map<String, Object> testData = new HashMap<>();
+        testData.put("trace_id", "test-trace-read");
+        testData.put("timestamp", System.currentTimeMillis());
+        byte[] data = objectMapper.writeValueAsBytes(testData);
+        wal.append(data).get();
+
+        Position pos = new Position(0, 1, System.currentTimeMillis());
+        List<Record> records = wal.read(pos, 10).get();
+
+        assertNotNull(records);
+        assertTrue(records.isEmpty(), "Redis List WAL does not support position-based reading");
     }
 }

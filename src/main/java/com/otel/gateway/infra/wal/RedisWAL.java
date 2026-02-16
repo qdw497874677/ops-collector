@@ -220,15 +220,39 @@ public class RedisWAL implements IWAL {
     }
 
     /**
-     * 从指定位置读取记录（当前未实现）
+     * Reads records from a specific position.
      *
-     * @param position 起始位置
-     * @param limit 读取的最大记录数
-     * @return 空列表（当前未实现）
+     * <p><b>Note:</b> The Redis List-based WAL implementation does NOT support
+     * position-based reading. This method returns an empty list and logs a warning.
+     *
+     * <p>For position-based replay capabilities, consider using:
+     * <ul>
+     *   <li>Redis Streams (XREAD, XRANGE)</li>
+     *   <li>A different WAL backend (e.g., Kafka, Pulsar)</li>
+     *   <li>An offset tracking mechanism on top of Redis Lists</li>
+     * </ul>
+     *
+     * @param position The position to start reading from
+     * @param limit Maximum number of records to return
+     * @return Empty list (position reading not supported)
      */
     @Override
     public CompletableFuture<List<Record>> read(Position position, int limit) {
-        return CompletableFuture.completedFuture(List.of());
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                // Redis Lists don't support position-based reading
+                // This is a known limitation of the Redis List-based WAL implementation
+                // For position-based replay, consider using Redis Streams or a different WAL backend
+
+                logger.warn("Position-based reading not supported in Redis List WAL, returning empty list. " +
+                           "position={}, limit={}", position, limit);
+
+                return List.of();
+            } catch (Exception e) {
+                logger.error("Failed to read from WAL at position: {}", position, e);
+                throw new RuntimeException("WAL read failed", e);
+            }
+        }, config.getExecutor());
     }
 
     /**
