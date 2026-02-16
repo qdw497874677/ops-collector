@@ -109,6 +109,13 @@
             <version>${lettuce.version}</version>
         </dependency>
 
+        <!-- Apache Commons Pool2 (for Lettuce connection pooling) -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-pool2</artifactId>
+            <version>2.11.1</version>
+        </dependency>
+
         <!-- Protobuf -->
         <dependency>
             <groupId>com.google.protobuf</groupId>

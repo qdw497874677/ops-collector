@@ -9,6 +9,9 @@ import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.codec.ByteArrayCodec;
 import io.lettuce.core.codec.RedisCodec;
 import io.lettuce.core.codec.StringCodec;
+import io.lettuce.core.support.ConnectionPoolSupport;
+import org.apache.commons.pool2.impl.GenericObjectPool;
+import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Flux;
@@ -36,6 +39,8 @@ public class RedisWAL implements IWAL {
     private final RedisClient redisClient;
     private final WALConfig config;
     private final StatefulRedisConnection<String, byte[]> connection;
+    private final GenericObjectPool<StatefulRedisConnection<String, byte[]>> connectionPool;
+    private final GenericObjectPoolConfig<StatefulRedisConnection<String, byte[]>> poolConfig;
     private volatile boolean closed = false;
 
     private final RedisInstanceRegistry instanceRegistry;
@@ -50,7 +55,6 @@ public class RedisWAL implements IWAL {
     public RedisWAL(RedisClient redisClient, WALConfig config) {
         this.redisClient = redisClient;
         this.config = config;
-        // Create a codec that uses String for keys and byte[] for values
         RedisCodec<String, byte[]> codec = new RedisCodec<String, byte[]>() {
             private final StringCodec stringCodec = StringCodec.UTF8;
             private final ByteArrayCodec byteArrayCodec = ByteArrayCodec.INSTANCE;
@@ -62,7 +66,9 @@ public class RedisWAL implements IWAL {
 
             @Override
             public byte[] decodeValue(ByteBuffer bytes) {
-                return byteArrayCodec.decodeValue(bytes);
+                byte[] result = new byte[bytes.remaining()];
+                bytes.get(result);
+                return result;
             }
 
             @Override
@@ -72,10 +78,25 @@ public class RedisWAL implements IWAL {
 
             @Override
             public ByteBuffer encodeValue(byte[] value) {
-                return byteArrayCodec.encodeValue(value);
+                return ByteBuffer.wrap(value);
             }
         };
         this.connection = redisClient.connect(codec);
+
+        this.poolConfig = new GenericObjectPoolConfig<>();
+        this.poolConfig.setMaxTotal(16);
+        this.poolConfig.setMaxIdle(8);
+        this.poolConfig.setMinIdle(2);
+        this.poolConfig.setTestOnBorrow(true);
+        this.poolConfig.setTestWhileIdle(true);
+
+        this.connectionPool = ConnectionPoolSupport.createGenericObjectPool(
+                () -> redisClient.connect(codec),
+                poolConfig
+        );
+
+        logger.info("RedisWAL connection pool created: maxTotal={}, maxIdle={}",
+                poolConfig.getMaxTotal(), poolConfig.getMaxIdle());
 
         try {
             if (config.isAutoPartitioning()) {
@@ -119,11 +140,13 @@ public class RedisWAL implements IWAL {
     @Override
     public CompletableFuture<Position> append(byte[] data) {
         if (closed) {
-            return CompletableFuture.failedFuture(new IllegalStateException("WAL is closed"));
+            return CompletableFuture.failedFuture(
+                new IllegalStateException("WAL is closed")
+            );
         }
 
         return CompletableFuture.supplyAsync(() -> {
-            try {
+            try (StatefulRedisConnection<String, byte[]> conn = connectionPool.borrowObject()) {
                 JsonNode jsonNode = objectMapper.readTree(data);
                 String traceId = jsonNode.path("trace_id").asText("unknown");
                 long timestamp = jsonNode.path("timestamp").asLong(System.currentTimeMillis());
@@ -131,15 +154,20 @@ public class RedisWAL implements IWAL {
                 int partitionId = Math.abs(traceId.hashCode()) % config.getPartitionCount();
                 String key = config.getKeyPrefix() + ":" + partitionId;
 
-                connection.sync().lpush(key, data);
-                long sequence = connection.sync().llen(key);
+                conn.sync().lpush(key, data);
+                long sequence = conn.sync().llen(key);
 
-                return new Position(partitionId, sequence, timestamp);
+                Position pos = new Position(partitionId, sequence, timestamp);
+
+                logger.debug("Appended to WAL: partition={}, sequence={}, traceId={}",
+                           partitionId, sequence, traceId);
+
+                return pos;
             } catch (Exception e) {
-                logger.error("Failed to append data to WAL", e);
-                throw new RuntimeException("Failed to append data", e);
+                logger.error("Failed to append to WAL", e);
+                throw new RuntimeException("WAL append failed", e);
             }
-        }, getExecutor());
+        }, config.getExecutor());
     }
 
     /**
@@ -408,6 +436,15 @@ public class RedisWAL implements IWAL {
 
             if (instanceRegistry != null) {
                 instanceRegistry.close();
+            }
+
+            if (connectionPool != null) {
+                try {
+                    connectionPool.close();
+                    logger.info("RedisWAL connection pool closed");
+                } catch (Exception e) {
+                    logger.error("Failed to close connection pool", e);
+                }
             }
 
             connection.close();

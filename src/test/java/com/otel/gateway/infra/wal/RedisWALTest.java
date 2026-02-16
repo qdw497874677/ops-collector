@@ -15,8 +15,14 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -123,5 +129,44 @@ class RedisWALTest {
 
         assertNotNull(acked);
         assertEquals(pos, acked, "ACK should return the same position for idempotency");
+    }
+
+    @Test
+    @DisplayName("append() with concurrent access should handle load")
+    void testAppend_concurrentAccess_shouldHandleLoad() throws Exception {
+        wal = new RedisWAL(redisClient, config);
+
+        int threadCount = 20;
+        int appendsPerThread = 10;
+        CountDownLatch latch = new CountDownLatch(threadCount);
+        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+        AtomicInteger successCount = new AtomicInteger(0);
+
+        for (int i = 0; i < threadCount; i++) {
+            executor.submit(() -> {
+                try {
+                    for (int j = 0; j < appendsPerThread; j++) {
+                        Map<String, Object> testData = new HashMap<>();
+                        testData.put("trace_id", UUID.randomUUID().toString());
+                        testData.put("timestamp", System.currentTimeMillis());
+                        byte[] data = objectMapper.writeValueAsBytes(testData);
+
+                        wal.append(data).get();
+                        successCount.incrementAndGet();
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                } finally {
+                    latch.countDown();
+                }
+            });
+        }
+
+        latch.await(30, TimeUnit.SECONDS);
+        executor.shutdown();
+        executor.awaitTermination(10, TimeUnit.SECONDS);
+
+        assertEquals(threadCount * appendsPerThread, successCount.get(),
+                "All concurrent appends should succeed");
     }
 }
