@@ -14,6 +14,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -98,5 +104,47 @@ class PartitionManagerTest {
         
         List<Integer> scaledPartitions = manager.getMyPartitions();
         assertEquals(4, scaledPartitions.size(), "Should get 4 partitions after scaling to 4 instances");
+    }
+
+    @Test
+    void testGetMyPartitions_concurrentAccess_shouldBeThreadSafe() throws Exception {
+        // Arrange
+        RedisClient redisClient = RedisClient.create(
+            "redis://" + redis.getHost() + ":" + redis.getFirstMappedPort()
+        );
+        RedisInstanceRegistry registry = new RedisInstanceRegistry(redisClient, "wal:instances");
+        PartitionManager manager = new PartitionManager(registry, "instance-1", 16);
+
+        // Register multiple instances
+        registry.register("instance-0");
+        registry.register("instance-1");
+        registry.register("instance-2");
+
+        // Act: Concurrent access from multiple threads
+        int threadCount = 10;
+        CountDownLatch latch = new CountDownLatch(threadCount);
+        Set<List<Integer>> results = ConcurrentHashMap.newKeySet();
+        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+
+        for (int i = 0; i < threadCount; i++) {
+            executor.submit(() -> {
+                try {
+                    results.add(manager.getMyPartitions());
+                } finally {
+                    latch.countDown();
+                }
+            });
+        }
+
+        latch.await(10, TimeUnit.SECONDS);
+        executor.shutdown();
+        executor.awaitTermination(5, TimeUnit.SECONDS);
+
+        // Assert: All threads should see consistent partition assignment
+        assertEquals(1, results.size(), "All threads should see the same partition assignment");
+
+        manager.close();
+        registry.close();
+        redisClient.shutdown();
     }
 }

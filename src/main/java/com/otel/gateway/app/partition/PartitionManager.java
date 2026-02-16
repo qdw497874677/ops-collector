@@ -5,7 +5,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 分区管理器
@@ -48,30 +50,37 @@ public class PartitionManager {
     }
 
     /**
-     * 获取当前实例应负责的分区列表
+     * Gets the list of partitions assigned to this instance.
      *
-     * <p>算法：partitionId % totalInstances == myInstanceId</p>
+     * <p>This method is synchronized to ensure thread-safe access during
+     * instance scaling operations. Multiple threads calling this method
+     * simultaneously will see consistent partition assignments.
      *
-     * @return 分区ID列表
+     * @return List of partition IDs assigned to this instance
      */
-    public List<Integer> getMyPartitions() {
-        try {
-            int totalInstances = registry.getTotalInstances();
-            int myInstanceId = extractInstanceId(instanceId);
-            
-            List<Integer> myPartitions = new ArrayList<>();
-            for (int partitionId = 0; partitionId < partitionCount; partitionId++) {
-                if (partitionId % totalInstances == myInstanceId) {
-                    myPartitions.add(partitionId);
-                }
-            }
-            
-            logger.debug("Instance {} gets {} partitions: {}", instanceId, myPartitions.size(), myPartitions);
-            return myPartitions;
-        } catch (Exception e) {
-            logger.error("Failed to get partitions for instance: {}", instanceId, e);
-            throw new RuntimeException("Failed to get partitions", e);
+    public synchronized List<Integer> getMyPartitions() {
+        Set<String> allInstances = registry.getAllInstances();
+        int totalInstances = allInstances.size();
+
+        if (totalInstances == 0) {
+            logger.warn("No active instances found");
+            return List.of();
         }
+
+        // Extract instance ID number
+        int myId = extractInstanceId(instanceId);
+
+        List<Integer> partitions = new ArrayList<>();
+        for (int i = 0; i < partitionCount; i++) {
+            if (i % totalInstances == myId) {
+                partitions.add(i);
+            }
+        }
+
+        logger.info("Instance {} assigned partitions: {} (total instances: {})",
+                    instanceId, partitions, totalInstances);
+
+        return Collections.unmodifiableList(partitions);
     }
 
     /**
