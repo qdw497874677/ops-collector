@@ -256,10 +256,21 @@ public class RedisWAL implements IWAL {
     }
 
     /**
-     * 确认记录已被处理（当前未实现）
+     * Acknowledges processing of a record at the given position.
      *
-     * @param position 要确认的位置
-     * @return 输入的位置（当前未实现）
+     * <p><b>Note:</b> The Redis List-based WAL implementation uses RPOP (consume-on-read).
+     * Records are immediately removed from the WAL when consumed, so acknowledgment
+     * is implicit and this method simply returns the input position for idempotency.
+     *
+     * <p>For explicit acknowledgment with retry capabilities, consider using:
+     * <ul>
+     *   <li>Redis Streams with XACK</li>
+     *   <li>A two-phase commit mechanism</li>
+     *   <li>A different WAL backend (e.g., RabbitMQ, Kafka)</li>
+     * </ul>
+     *
+     * @param position The position to acknowledge
+     * @return The same position (for idempotency and chaining)
      */
     @Override
     public CompletableFuture<Position> ack(Position position) {

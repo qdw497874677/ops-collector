@@ -107,4 +107,21 @@ class RedisWALTest {
         assertNotNull(records);
         assertTrue(records.isEmpty(), "Redis List WAL does not support position-based reading");
     }
+
+    @Test
+    @DisplayName("ack() with position should return position")
+    void testAck_withPosition_shouldReturnPosition() throws Exception {
+        wal = new RedisWAL(redisClient, config);
+
+        Map<String, Object> testData = new HashMap<>();
+        testData.put("trace_id", "test-trace-ack");
+        testData.put("timestamp", System.currentTimeMillis());
+        byte[] data = objectMapper.writeValueAsBytes(testData);
+        Position pos = wal.append(data).get();
+
+        Position acked = wal.ack(pos).get();
+
+        assertNotNull(acked);
+        assertEquals(pos, acked, "ACK should return the same position for idempotency");
+    }
 }
