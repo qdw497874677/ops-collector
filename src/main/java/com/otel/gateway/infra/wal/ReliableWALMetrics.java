@@ -1,21 +1,86 @@
 package com.otel.gateway.infra.wal;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+
 /**
- * 可靠 WAL 指标记录接口.
+ * 可靠 WAL Metrics.
  *
  * <p>用于记录 fetch、ack、recover 操作的监控指标。</p>
  */
-public interface ReliableWALMetrics {
+public class ReliableWALMetrics {
 
-    void recordFetch(int partitionId, boolean hasData);
+    private final Counter fetchCounter;
+    private final Counter fetchErrorCounter;
+    private final Counter ackCounter;
+    private final Counter ackMissCounter;
+    private final Counter ackErrorCounter;
+    private final Counter recoveryCounter;
+    private final Counter recoveryErrorCounter;
 
-    void recordFetchError(int partitionId);
+    public ReliableWALMetrics(MeterRegistry registry) {
+        this.fetchCounter =
+                Counter.builder("wal.fetch.count")
+                        .description("Number of WAL fetch operations")
+                        .tag("type", "reliable")
+                        .register(registry);
 
-    void recordAck(int partitionId, boolean success);
+        this.fetchErrorCounter =
+                Counter.builder("wal.fetch.errors")
+                        .description("Number of WAL fetch errors")
+                        .register(registry);
 
-    void recordAckError(int partitionId);
+        this.ackCounter =
+                Counter.builder("wal.ack.count")
+                        .description("Number of successful ACK operations")
+                        .register(registry);
 
-    void recordRecovery(int partitionId, int count);
+        this.ackMissCounter =
+                Counter.builder("wal.ack.miss")
+                        .description("Number of ACK operations that found no matching message")
+                        .register(registry);
 
-    void recordRecoveryError(int partitionId);
+        this.ackErrorCounter =
+                Counter.builder("wal.ack.errors")
+                        .description("Number of ACK errors")
+                        .register(registry);
+
+        this.recoveryCounter =
+                Counter.builder("wal.recovery.count")
+                        .description("Number of recovered messages")
+                        .register(registry);
+
+        this.recoveryErrorCounter =
+                Counter.builder("wal.recovery.errors")
+                        .description("Number of recovery errors")
+                        .register(registry);
+    }
+
+    public void recordFetch(int partitionId) {
+        fetchCounter.increment();
+    }
+
+    public void recordFetchError(int partitionId) {
+        fetchErrorCounter.increment();
+    }
+
+    public void recordAck(int partitionId) {
+        ackCounter.increment();
+    }
+
+    public void recordAckMiss(int partitionId) {
+        ackMissCounter.increment();
+    }
+
+    public void recordAckError(int partitionId) {
+        ackErrorCounter.increment();
+    }
+
+    public void recordRecovery(int partitionId, int count) {
+        recoveryCounter.increment(count);
+    }
+
+    public void recordRecoveryError(int partitionId) {
+        recoveryErrorCounter.increment();
+    }
 }

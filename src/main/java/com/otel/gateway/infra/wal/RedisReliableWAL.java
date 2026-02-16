@@ -133,15 +133,11 @@ public class RedisReliableWAL implements IReliableWAL {
                 long fetchTime = Long.parseLong((String) result[1]);
 
                 if (metrics != null) {
-                    metrics.recordFetch(partitionId, true);
+                    metrics.recordFetch(partitionId);
                 }
 
                 logger.debug("Fetched from partition {}: {} bytes", partitionId, data.length);
                 return new FetchResult(data, fetchTime);
-            }
-
-            if (metrics != null) {
-                metrics.recordFetch(partitionId, false);
             }
 
             return FetchResult.empty();
@@ -171,7 +167,11 @@ public class RedisReliableWAL implements IReliableWAL {
             boolean success = removed != null && removed > 0;
 
             if (metrics != null) {
-                metrics.recordAck(partitionId, success);
+                if (success) {
+                    metrics.recordAck(partitionId);
+                } else {
+                    metrics.recordAckMiss(partitionId);
+                }
             }
 
             logger.debug("Ack partition {}: success={}", partitionId, success);
