@@ -31,7 +31,6 @@ public class WalAutoConfiguration {
 
     private static final Logger logger = LoggerFactory.getLogger(WalAutoConfiguration.class);
     private static final String INSTANCE_ID_PREFIX = "instance-";
-    private static final String DEFAULT_SERVER_PORT = "8080";
 
     private final GatewayProperties properties;
     private RedisClient redisClient;
@@ -55,10 +54,26 @@ public class WalAutoConfiguration {
     }
 
     private String getOrGenerateInstanceId(String configuredId) {
-        if (configuredId != null) {
+        if (configuredId != null && !configuredId.trim().isEmpty()) {
             return configuredId;
         }
-        return INSTANCE_ID_PREFIX + System.getProperty("server.port", DEFAULT_SERVER_PORT);
+
+        String serverPort = System.getProperty("server.port");
+        if (serverPort != null) {
+            return INSTANCE_ID_PREFIX + serverPort;
+        }
+
+        String podName = System.getenv("HOSTNAME");
+        if (podName != null && !podName.trim().isEmpty()) {
+            logger.warn("Using HOSTNAME env var as instance ID: {}", podName);
+            return podName;
+        }
+
+        throw new IllegalStateException(
+            "Instance ID must be configured for auto-partitioning mode. " +
+            "Set 'gateway.wal.instance-id' or 'server.port' property, or " +
+            "HOSTNAME environment variable."
+        );
     }
 
     @Bean
