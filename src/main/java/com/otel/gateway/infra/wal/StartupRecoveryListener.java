@@ -5,18 +5,14 @@ import com.otel.gateway.domain.repository.IReliableWAL;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.event.ContextRefreshedEvent;
-import org.springframework.stereotype.Component;
 
 import java.util.List;
 
 /**
  * 启动时恢复 - 恢复上次未处理完的 pending 消息.
  */
-@Component
-@ConditionalOnProperty(prefix = "gateway.wal.reliable", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class StartupRecoveryListener implements ApplicationListener<ContextRefreshedEvent> {
 
     private static final Logger log = LoggerFactory.getLogger(StartupRecoveryListener.class);

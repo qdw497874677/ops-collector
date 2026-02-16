@@ -24,6 +24,7 @@ import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -54,6 +55,7 @@ public class ReliableWALAutoConfiguration {
     }
 
     @Bean
+    @ConditionalOnBean(RedisClient.class)
     @ConditionalOnMissingBean(name = "reliableWALConnectionPool")
     public GenericObjectPool<StatefulRedisConnection<String, byte[]>> reliableWALConnectionPool(
             RedisClient redisClient) {
@@ -105,6 +107,7 @@ public class ReliableWALAutoConfiguration {
     }
 
     @Bean
+    @ConditionalOnBean(RedisClient.class)
     @ConditionalOnMissingBean(IReliableWAL.class)
     public IReliableWAL reliableWAL(
             @Qualifier("reliableWALConnectionPool")
@@ -116,6 +119,7 @@ public class ReliableWALAutoConfiguration {
     }
 
     @Bean
+    @ConditionalOnBean(IReliableWAL.class)
     @ConditionalOnMissingBean(ReliableWALSubscriber.class)
     public ReliableWALSubscriber reliableWALSubscriber(EventBus eventBus, IReliableWAL wal) {
         return new ReliableWALSubscriber(eventBus, wal);
@@ -128,6 +132,7 @@ public class ReliableWALAutoConfiguration {
     }
 
     @Bean
+    @ConditionalOnBean(IReliableWAL.class)
     @ConditionalOnMissingBean(PendingRecoveryScheduler.class)
     public PendingRecoveryScheduler pendingRecoveryScheduler(
             IReliableWAL wal,
@@ -137,6 +142,7 @@ public class ReliableWALAutoConfiguration {
     }
 
     @Bean
+    @ConditionalOnBean(IReliableWAL.class)
     @ConditionalOnMissingBean(StartupRecoveryListener.class)
     public StartupRecoveryListener startupRecoveryListener(
             IReliableWAL wal,

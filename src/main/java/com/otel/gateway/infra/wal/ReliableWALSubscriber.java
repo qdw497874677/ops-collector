@@ -6,13 +6,11 @@ import com.otel.gateway.infra.event.PersistSuccessEvent;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 
 /**
  * WAL 事件订阅器 - 订阅持久化成功事件，执行 ACK
  * 位置: infra/wal/ReliableWALSubscriber.java
  */
-@Component
 public class ReliableWALSubscriber {
 
     private static final Logger log = LoggerFactory.getLogger(ReliableWALSubscriber.class);
