@@ -12,7 +12,14 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -85,5 +92,39 @@ class RedisInstanceRegistryTest {
         registry.register("instance-3");
         int total = registry.getTotalInstances();
         assertEquals(3, total);
+    }
+
+    @Test
+    void testConcurrentOperations() throws Exception {
+        int threadCount = 10;
+        int operationsPerThread = 5;
+        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+        CountDownLatch startLatch = new CountDownLatch(1);
+        List<Future<Void>> futures = new ArrayList<>();
+
+        for (int i = 0; i < threadCount; i++) {
+            final int threadId = i;
+            Callable<Void> task = () -> {
+                startLatch.await();
+                for (int j = 0; j < operationsPerThread; j++) {
+                    String instanceId = "concurrent-" + threadId + "-" + j;
+                    registry.register(instanceId);
+                    registry.renew(instanceId);
+                }
+                return null;
+            };
+            futures.add(executor.submit(task));
+        }
+
+        startLatch.countDown();
+
+        for (Future<Void> future : futures) {
+            future.get();
+        }
+
+        executor.shutdown();
+
+        Set<String> instances = registry.getAllInstances();
+        assertEquals(threadCount * operationsPerThread, instances.size());
     }
 }

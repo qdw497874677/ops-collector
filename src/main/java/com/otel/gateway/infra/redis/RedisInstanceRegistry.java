@@ -3,6 +3,9 @@ package com.otel.gateway.infra.redis;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.codec.StringCodec;
+import io.lettuce.core.support.ConnectionPoolSupport;
+import org.apache.commons.pool2.impl.GenericObjectPool;
+import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,6 +28,8 @@ public class RedisInstanceRegistry {
     private static final Logger logger = LoggerFactory.getLogger(RedisInstanceRegistry.class);
 
     private final RedisClient redisClient;
+    private final GenericObjectPool<StatefulRedisConnection<String, String>> connectionPool;
+    private final GenericObjectPoolConfig<StatefulRedisConnection<String, String>> poolConfig;
     private final String instanceSetKey;
     private final String heartbeatKeyPrefix;
     private final long heartbeatTtlSeconds;
@@ -39,6 +44,18 @@ public class RedisInstanceRegistry {
         this.instanceSetKey = instanceSetKey;
         this.heartbeatTtlSeconds = heartbeatTtlSeconds;
         this.heartbeatKeyPrefix = instanceSetKey.replace(":instances", ":instance:");
+
+        this.poolConfig = new GenericObjectPoolConfig<>();
+        this.poolConfig.setMaxTotal(8);
+        this.poolConfig.setMaxIdle(4);
+        this.poolConfig.setMinIdle(1);
+        this.poolConfig.setTestOnBorrow(true);
+        this.poolConfig.setTestWhileIdle(true);
+
+        this.connectionPool = ConnectionPoolSupport.createGenericObjectPool(
+            () -> redisClient.connect(StringCodec.UTF8),
+            poolConfig
+        );
     }
 
     /**
@@ -48,8 +65,7 @@ public class RedisInstanceRegistry {
      * @throws RegistryException 注册失败时抛出
      */
     public void register(String instanceId) {
-        try (StatefulRedisConnection<String, String> conn =
-             redisClient.connect(StringCodec.UTF8)) {
+        try (StatefulRedisConnection<String, String> conn = connectionPool.borrowObject()) {
             conn.sync().sadd(instanceSetKey, instanceId);
             String heartbeatKey = getHeartbeatKey(instanceId);
             conn.sync().set(heartbeatKey, String.valueOf(System.currentTimeMillis()));
@@ -67,8 +83,7 @@ public class RedisInstanceRegistry {
      * @param instanceId 实例ID
      */
     public void renew(String instanceId) {
-        try (StatefulRedisConnection<String, String> conn =
-             redisClient.connect(StringCodec.UTF8)) {
+        try (StatefulRedisConnection<String, String> conn = connectionPool.borrowObject()) {
             String heartbeatKey = getHeartbeatKey(instanceId);
             conn.sync().expire(heartbeatKey, heartbeatTtlSeconds);
             logger.debug("Renewed heartbeat for instance: {}", instanceId);
@@ -82,8 +97,7 @@ public class RedisInstanceRegistry {
      * 清理过期实例
      */
     public void cleanupExpired() {
-        try (StatefulRedisConnection<String, String> conn =
-             redisClient.connect(StringCodec.UTF8)) {
+        try (StatefulRedisConnection<String, String> conn = connectionPool.borrowObject()) {
             Set<String> instances = conn.sync().smembers(instanceSetKey);
             for (String instanceId : instances) {
                 String heartbeatKey = getHeartbeatKey(instanceId);
@@ -105,8 +119,7 @@ public class RedisInstanceRegistry {
      * @return 实例ID集合
      */
     public Set<String> getAllInstances() {
-        try (StatefulRedisConnection<String, String> conn =
-             redisClient.connect(StringCodec.UTF8)) {
+        try (StatefulRedisConnection<String, String> conn = connectionPool.borrowObject()) {
             return conn.sync().smembers(instanceSetKey);
         } catch (Exception e) {
             logger.error("Failed to get all instances", e);
@@ -128,6 +141,7 @@ public class RedisInstanceRegistry {
      * 关闭注册表
      */
     public void close() {
+        connectionPool.close();
         logger.info("RedisInstanceRegistry closed");
     }
 
