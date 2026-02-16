@@ -1,6 +1,7 @@
 package com.otel.gateway.infra.sqlite;
 
 import com.otel.gateway.domain.repository.ITraceStorage;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,7 +19,7 @@ import reactor.core.scheduler.Schedulers;
  * SQLite实现的Trace存储
  * 用于测试环境，本地持久化trace数据
  */
-public class SQLiteTraceStorage implements ITraceStorage {
+public class SQLiteTraceStorage implements ITraceStorage, AutoCloseable {
     private static final Logger logger = LoggerFactory.getLogger(SQLiteTraceStorage.class);
 
     private final Connection connection;
@@ -112,10 +113,13 @@ public class SQLiteTraceStorage implements ITraceStorage {
          .onErrorReturn(false);
     }
 
+    @Override
+    @PreDestroy
     public void close() {
         try {
             if (connection != null && !connection.isClosed()) {
                 connection.close();
+                logger.info("SQLite connection closed");
             }
         } catch (SQLException e) {
             logger.error("Failed to close connection", e);

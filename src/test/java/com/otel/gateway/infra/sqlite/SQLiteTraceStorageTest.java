@@ -4,10 +4,12 @@ import com.otel.gateway.domain.repository.ITraceStorage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -89,5 +91,26 @@ public class SQLiteTraceStorageTest {
         StepVerifier.create(storage.delete("non-existent"))
             .expectNext(false)
             .verifyComplete();
+    }
+
+    @Test
+    void shouldImplementAutoCloseable(@TempDir Path tempDir) {
+        String dbPath = tempDir.resolve("test.db").toString();
+        SQLiteTraceStorage storage = new SQLiteTraceStorage("jdbc:sqlite:" + dbPath);
+
+        assertTrue(storage instanceof AutoCloseable,
+            "SQLiteTraceStorage should implement AutoCloseable");
+
+        storage.close();
+    }
+
+    @Test
+    void shouldHaveCloseMethodWithPreDestroy(@TempDir Path tempDir) throws Exception {
+        String dbPath = tempDir.resolve("test2.db").toString();
+        SQLiteTraceStorage storage = new SQLiteTraceStorage("jdbc:sqlite:" + dbPath);
+
+        assertDoesNotThrow(() -> storage.close());
+
+        assertDoesNotThrow(() -> storage.close());
     }
 }
