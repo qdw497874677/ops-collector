@@ -265,38 +265,31 @@ public class RedisWAL implements IWAL {
     }
 
     /**
-     * Reads records from a specific position.
+     * Reads records from WAL starting at a specific position.
      *
-     * <p><b>Note:</b> The Redis List-based WAL implementation does NOT support
-     * position-based reading. This method returns an empty list and logs a warning.
+     * <p><b>NOT SUPPORTED in Redis List-based WAL.</b></p>
      *
-     * <p>For position-based replay capabilities, consider using:
+     * <p>Redis Lists use RPOP (consume-on-read) model, which doesn't support
+     * position-based replay. This method always returns an empty list.</p>
+     *
+     * <p><b>Alternatives for position-based reading:</b></p>
      * <ul>
-     *   <li>Redis Streams (XREAD, XRANGE)</li>
-     *   <li>A different WAL backend (e.g., Kafka, Pulsar)</li>
-     *   <li>An offset tracking mechanism on top of Redis Lists</li>
+     *   <li>Use {@link RedisReliableWAL} for reliable consumption with pending queue</li>
+     *   <li>Use Redis Streams (XREAD) for position-based consumption</li>
+     *   <li>Use a different WAL backend (Kafka, RabbitMQ)</li>
      * </ul>
      *
-     * @param position The position to start reading from
-     * @param limit Maximum number of records to return
-     * @return Empty list (position reading not supported)
+     * @param position The position to start reading from (ignored)
+     * @param limit Maximum number of records to return (ignored)
+     * @return Always returns an empty list
      */
     @Override
     public CompletableFuture<List<Record>> read(Position position, int limit) {
         return CompletableFuture.supplyAsync(() -> {
-            try {
-                // Redis Lists don't support position-based reading
-                // This is a known limitation of the Redis List-based WAL implementation
-                // For position-based replay, consider using Redis Streams or a different WAL backend
-
-                logger.warn("Position-based reading not supported in Redis List WAL, returning empty list. " +
-                           "position={}, limit={}", position, limit);
-
-                return List.of();
-            } catch (Exception e) {
-                logger.error("Failed to read from WAL at position: {}", position, e);
-                throw new RuntimeException("WAL read failed", e);
-            }
+            logger.warn("Position-based reading not supported in Redis List WAL. " +
+                       "Use RedisReliableWAL for reliable consumption. " +
+                       "position={}, limit={}", position, limit);
+            return List.of();
         }, config.getExecutor());
     }
 
