@@ -185,19 +185,22 @@ public class WindowEngineApp implements IWindowEngine {
             if (isShutdown.compareAndSet(false, true)) {
                 log.info("Shutting down WindowEngineApp");
                 
-                cleanupScheduler.shutdown();
-                try {
-                    if (!cleanupScheduler.awaitTermination(5, TimeUnit.SECONDS)) {
+                if (cleanupScheduler != null) {
+                    cleanupScheduler.shutdown();
+                    try {
+                        if (!cleanupScheduler.awaitTermination(5, TimeUnit.SECONDS)) {
+                            cleanupScheduler.shutdownNow();
+                        }
+                    } catch (InterruptedException e) {
                         cleanupScheduler.shutdownNow();
+                        Thread.currentThread().interrupt();
                     }
-                } catch (InterruptedException e) {
-                    cleanupScheduler.shutdownNow();
-                    Thread.currentThread().interrupt();
                 }
                 
-                persistAllWindowStates();
-                
-                emitAndClearAllWindows();
+                if (windowContexts != null) {
+                    persistAllWindowStates();
+                    emitAndClearAllWindows();
+                }
                 
                 log.info("WindowEngineApp shutdown complete");
             }

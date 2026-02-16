@@ -332,6 +332,18 @@ class WindowEngineAppTest {
     }
 
     @Test
+    void testCloseWithProcessorChainDoesNotThrow() {
+        IProcessor<DataPoint> mockProcessor = mock(IProcessor.class);
+        
+        WindowEngineApp app = new WindowEngineApp(mockProcessor);
+        
+        StepVerifier.create(app.close())
+            .verifyComplete();
+        
+        assertTrue(app.isShutdown());
+    }
+
+    @Test
     @Timeout(value = 10, unit = TimeUnit.SECONDS)
     void testStaleWindowCleanup() throws InterruptedException {
         // Create windows with old timestamps (simulate stale windows)
