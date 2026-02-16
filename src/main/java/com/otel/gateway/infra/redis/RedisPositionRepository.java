@@ -1,7 +1,7 @@
 package com.otel.gateway.infra.redis;
 
 import com.otel.gateway.domain.repository.IPositionRepository;
-import com.otel.gateway.infra.wal.Position;
+import com.otel.gateway.domain.model.Position;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.codec.ByteArrayCodec;

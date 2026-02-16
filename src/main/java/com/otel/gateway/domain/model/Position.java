@@ -1,10 +1,13 @@
-package com.otel.gateway.infra.wal;
+package com.otel.gateway.domain.model;
 
 /**
- * WAL位置标识
- * COLA: 值对象，不可变
+ * WAL Position Value Object
+ * COLA: Domain layer value object, immutable
  *
- * <p>表示WAL中的一条记录位置，包含分区ID、序列号和时间戳。</p>
+ * <p>Represents a position in WAL, containing partition ID, sequence number, and timestamp.</p>
+ *
+ * @author OpenTelemetry Gateway Team
+ * @since 1.0.0
  */
 public final class Position implements Comparable<Position> {
 
@@ -12,16 +15,10 @@ public final class Position implements Comparable<Position> {
     private final long sequence;
     private final long timestamp;
 
-    /**
-     * 构造位置对象（向后兼容）
-     */
     public Position(long sequence, long timestamp) {
         this(0, sequence, timestamp);
     }
 
-    /**
-     * 构造位置对象（包含分区ID）
-     */
     public Position(int partitionId, long sequence, long timestamp) {
         this.partitionId = partitionId;
         this.sequence = sequence;

@@ -3,6 +3,7 @@ package com.otel.gateway.infra.wal;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.otel.gateway.app.partition.PartitionManager;
+import com.otel.gateway.domain.model.Position;
 import com.otel.gateway.infra.redis.RedisInstanceRegistry;
 import io.lettuce.core.KeyValue;
 import io.lettuce.core.RedisClient;

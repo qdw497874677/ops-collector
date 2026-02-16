@@ -5,7 +5,7 @@ import com.otel.gateway.GatewayApplication;
 import com.otel.gateway.app.partition.PartitionManager;
 import com.otel.gateway.infra.redis.RedisInstanceRegistry;
 import com.otel.gateway.infra.wal.IWAL;
-import com.otel.gateway.infra.wal.Position;
+import com.otel.gateway.domain.model.Position;
 import com.otel.gateway.infra.wal.Record;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

@@ -1,5 +1,7 @@
 package com.otel.gateway.infra.wal;
 
+import com.otel.gateway.domain.model.Position;
+
 /**
  * WAL记录
  *

@@ -1,6 +1,6 @@
 package com.otel.gateway.domain.repository;
 
-import com.otel.gateway.infra.wal.Position;
+import com.otel.gateway.domain.model.Position;
 
 import java.util.concurrent.CompletableFuture;
 

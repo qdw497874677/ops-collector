@@ -1,5 +1,6 @@
 package com.otel.gateway.infra.wal;
 
+import com.otel.gateway.domain.model.Position;
 import reactor.core.publisher.Flux;
 
 import java.util.List;

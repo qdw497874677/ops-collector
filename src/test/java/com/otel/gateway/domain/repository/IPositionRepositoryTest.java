@@ -1,6 +1,6 @@
 package com.otel.gateway.domain.repository;
 
-import com.otel.gateway.infra.wal.Position;
+import com.otel.gateway.domain.model.Position;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DisplayName;
 

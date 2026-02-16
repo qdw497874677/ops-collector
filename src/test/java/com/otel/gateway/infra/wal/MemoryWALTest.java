@@ -1,5 +1,6 @@
 package com.otel.gateway.infra.wal;
 
+import com.otel.gateway.domain.model.Position;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

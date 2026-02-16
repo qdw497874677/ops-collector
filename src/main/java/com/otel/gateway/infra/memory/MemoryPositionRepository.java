@@ -1,7 +1,7 @@
 package com.otel.gateway.infra.memory;
 
 import com.otel.gateway.domain.repository.IPositionRepository;
-import com.otel.gateway.infra.wal.Position;
+import com.otel.gateway.domain.model.Position;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

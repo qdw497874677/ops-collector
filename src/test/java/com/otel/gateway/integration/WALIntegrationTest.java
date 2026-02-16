@@ -18,7 +18,7 @@ import com.otel.gateway.domain.model.WindowState;
 import com.otel.gateway.infra.memory.MemoryPositionRepository;
 import com.otel.gateway.infra.wal.IWAL;
 import com.otel.gateway.infra.wal.MemoryWAL;
-import com.otel.gateway.infra.wal.Position;
+import com.otel.gateway.domain.model.Position;
 import com.otel.gateway.infra.wal.Record;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

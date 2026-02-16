@@ -1,6 +1,7 @@
 package com.otel.gateway.infra.wal;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.otel.gateway.domain.model.Position;
 import io.lettuce.core.RedisClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

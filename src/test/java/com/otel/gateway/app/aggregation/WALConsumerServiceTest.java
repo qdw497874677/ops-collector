@@ -4,7 +4,7 @@ import com.otel.gateway.domain.model.AggregatedSpan;
 import com.otel.gateway.domain.model.DataPoint;
 import com.otel.gateway.infra.wal.IWAL;
 import com.otel.gateway.infra.wal.Record;
-import com.otel.gateway.infra.wal.Position;
+import com.otel.gateway.domain.model.Position;
 import com.otel.gateway.app.service.IWindowEngine;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

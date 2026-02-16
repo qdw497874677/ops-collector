@@ -6,7 +6,7 @@ import com.google.protobuf.ByteString;
 import com.otel.gateway.domain.model.DataPoint;
 import com.otel.gateway.infra.wal.IWAL;
 import com.otel.gateway.infra.wal.MemoryWAL;
-import com.otel.gateway.infra.wal.Position;
+import com.otel.gateway.domain.model.Position;
 import com.otel.gateway.infra.wal.Record;
 import io.opentelemetry.proto.common.v1.KeyValue;
 import io.opentelemetry.proto.trace.v1.Span;

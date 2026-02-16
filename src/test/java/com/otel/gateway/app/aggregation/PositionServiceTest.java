@@ -1,7 +1,7 @@
 package com.otel.gateway.app.aggregation;
 
 import com.otel.gateway.domain.repository.IPositionRepository;
-import com.otel.gateway.infra.wal.Position;
+import com.otel.gateway.domain.model.Position;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
