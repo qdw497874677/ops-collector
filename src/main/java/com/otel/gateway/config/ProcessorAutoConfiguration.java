@@ -4,7 +4,6 @@ import com.otel.gateway.app.processor.BatchProcessorApp;
 import com.otel.gateway.app.processor.FilterProcessorApp;
 import com.otel.gateway.app.processor.ProcessorChainApp;
 import com.otel.gateway.app.processor.ProcessorChain;
-import com.otel.gateway.app.processor.SessionWindowProcessor;
 import com.otel.gateway.app.service.IProcessor;
 import com.otel.gateway.app.window.IWindower;
 import com.otel.gateway.app.window.WindowEngineApp;
@@ -14,12 +13,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -123,12 +116,6 @@ public class ProcessorAutoConfiguration {
         }
         
         return new ProcessorChainApp(processors, shortCircuit);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    public SessionWindowProcessor sessionWindowProcessor(@org.springframework.beans.factory.annotation.Qualifier("sessionWindower") IWindower windower) {
-        return new SessionWindowProcessor(windower);
     }
 
     @Bean

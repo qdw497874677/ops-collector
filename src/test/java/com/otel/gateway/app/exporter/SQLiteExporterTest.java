@@ -89,7 +89,7 @@ public class SQLiteExporterTest {
     void testConcurrentExport() {
         int threadCount = 10;
         int exportsPerThread = 5;
-        CountDownLatch latch = new CountDownLatch(threadCount * exportsPerThread);
+        CountDownLatch latch = new CountDownLatch(threadCount);
         AtomicInteger successCount = new AtomicInteger(0);
         AtomicInteger failureCount = new AtomicInteger(0);
         List<Throwable> errors = new CopyOnWriteArrayList<>();

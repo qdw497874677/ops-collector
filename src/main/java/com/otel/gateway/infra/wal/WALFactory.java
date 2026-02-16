@@ -1,14 +1,13 @@
 package com.otel.gateway.infra.wal;
 
 /**
- * WAL工厂
- * COLA: 工厂模式
+ * WAL Factory
+ * COLA: Factory Pattern
  */
 public class WALFactory {
 
     public enum WALType {
-        MEMORY,
-        REDIS
+        MEMORY
     }
 
     public static IWAL create(WALType type, WALConfig config) {
@@ -18,20 +17,6 @@ public class WALFactory {
                     return new MemoryWAL(config.getMaxMemoryBytes(), config.getExecutor());
                 }
                 return new MemoryWAL(config.getMaxMemoryBytes());
-            case REDIS:
-                if (config.getExecutor() != null) {
-                    return new RedisWAL(
-                            config.getHost(),
-                            config.getPort(),
-                            config.getKeyPrefix(),
-                            config.getMaxMemoryBytes(),
-                            config.getExecutor());
-                }
-                return new RedisWAL(
-                        config.getHost(),
-                        config.getPort(),
-                        config.getKeyPrefix(),
-                        config.getMaxMemoryBytes());
             default:
                 throw new IllegalArgumentException("Unknown WAL type: " + type);
         }

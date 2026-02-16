@@ -4,71 +4,69 @@ package com.otel.gateway.infra.wal;
  * WAL位置标识
  * COLA: 值对象，不可变
  *
- * <p>表示WAL中的一条记录位置，包含序列号和时间戳。</p>
- *
- * @author OpenTelemetry Gateway Team
- * @since 1.0.0
+ * <p>表示WAL中的一条记录位置，包含分区ID、序列号和时间戳。</p>
  */
 public final class Position implements Comparable<Position> {
 
+    private final int partitionId;
     private final long sequence;
     private final long timestamp;
 
     /**
-     * 构造位置对象
-     *
-     * @param sequence 序列号
-     * @param timestamp 时间戳
+     * 构造位置对象（向后兼容）
      */
     public Position(long sequence, long timestamp) {
+        this(0, sequence, timestamp);
+    }
+
+    /**
+     * 构造位置对象（包含分区ID）
+     */
+    public Position(int partitionId, long sequence, long timestamp) {
+        this.partitionId = partitionId;
         this.sequence = sequence;
         this.timestamp = timestamp;
     }
 
-    /**
-     * 获取序列号
-     *
-     * @return 序列号
-     */
+    public int getPartitionId() {
+        return partitionId;
+    }
+
     public long getSequence() {
         return sequence;
     }
 
-    /**
-     * 获取时间戳
-     *
-     * @return 时间戳
-     */
     public long getTimestamp() {
         return timestamp;
     }
 
     @Override
     public int compareTo(Position other) {
+        int partitionCompare = Integer.compare(this.partitionId, other.partitionId);
+        if (partitionCompare != 0) {
+            return partitionCompare;
+        }
         return Long.compare(this.sequence, other.sequence);
     }
 
     @Override
     public boolean equals(Object obj) {
-        if (this == obj) {
-            return true;
-        }
-        if (!(obj instanceof Position)) {
-            return false;
-        }
+        if (this == obj) return true;
+        if (!(obj instanceof Position)) return false;
         Position other = (Position) obj;
-        return sequence == other.sequence;
+        return partitionId == other.partitionId && sequence == other.sequence;
     }
 
     @Override
     public int hashCode() {
-        return Long.hashCode(sequence);
+        return 31 * Integer.hashCode(partitionId) + Long.hashCode(sequence);
     }
 
     @Override
     public String toString() {
         return "Position{" +
-                "sequence=" + sequence +
+                "partitionId=" + partitionId +
+                ", sequence=" + sequence +
                 ", timestamp=" + timestamp +
                 '}';
     }

@@ -1,0 +1,40 @@
+# Gateway Configuration Example
+# This file demonstrates the new ProcessingMode and Position persistence configuration
+
+gateway:
+  window:
+    processing:
+      # Processing Mode: DIRECT or WAL_REPLAY
+      # - DIRECT: Default mode, direct processing without WAL replay
+      # - WAL_REPLAY: Enable WAL replay mode for crash recovery
+      mode: "WAL_REPLAY"
+    
+  position:
+    # Position Persistence: memory or redis
+    # - memory: In-memory position storage (default, suitable for single instance)
+    # - redis: Redis-based position storage (required for distributed environments)
+    persistence: "memory"
+
+# Example 1: Direct Mode (Default)
+# gateway:
+#   window:
+#     processing:
+#       mode: "DIRECT"
+#   position:
+#     persistence: "memory"
+
+# Example 2: WAL Replay Mode with Memory Position
+# gateway:
+#   window:
+#     processing:
+#       mode: "WAL_REPLAY"
+#   position:
+#     persistence: "memory"
+
+# Example 3: WAL Replay Mode with Redis Position (requires RedisClient bean)
+# gateway:
+#   window:
+#     processing:
+#       mode: "WAL_REPLAY"
+#   position:
+#     persistence: "redis"

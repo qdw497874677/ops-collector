@@ -2,6 +2,7 @@ package com.otel.gateway.adapter.otlp;
 
 import com.otel.gateway.app.service.IWindowEngine;
 import com.otel.gateway.domain.model.DataPoint;
+import com.otel.gateway.infra.wal.IWAL;
 import io.opentelemetry.proto.collector.trace.v1.ExportTraceServiceRequest;
 import io.opentelemetry.proto.trace.v1.Span;
 import org.junit.jupiter.api.AfterEach;
@@ -14,6 +15,7 @@ import reactor.test.StepVerifier;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,17 +26,21 @@ class GrpcReceiverAdapterTest {
 
     private GrpcReceiverAdapter adapter;
     private IWindowEngine mockWindowEngine;
+    private IWAL mockWAL;
     private int testPort = 50051;
 
     @BeforeEach
     void setUp() {
         mockWindowEngine = mock(IWindowEngine.class);
+        mockWAL = mock(IWAL.class);
         when(mockWindowEngine.process(any(Flux.class)))
             .thenReturn(Flux.empty());
         when(mockWindowEngine.getCurrentWatermark())
             .thenReturn(0L);
         when(mockWindowEngine.close())
             .thenReturn(reactor.core.publisher.Mono.empty());
+        when(mockWAL.append(any(byte[].class)))
+            .thenReturn(CompletableFuture.completedFuture(null));
     }
 
     @AfterEach
@@ -50,27 +56,34 @@ class GrpcReceiverAdapterTest {
 
     @Test
     void testConstructorWithValidParameters() {
-        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         assertNotNull(adapter);
     }
 
     @Test
     void testConstructorWithNullWindowEngine() {
         assertThrows(NullPointerException.class, () -> {
-            new GrpcReceiverAdapter(testPort, null);
+            new GrpcReceiverAdapter(testPort, null, mockWAL);
+        });
+    }
+
+    @Test
+    void testConstructorWithNullWAL() {
+        assertThrows(NullPointerException.class, () -> {
+            new GrpcReceiverAdapter(testPort, mockWindowEngine, null);
         });
     }
 
     @Test
     void testStartServer() throws IOException {
-        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         adapter.start();
         assertNotNull(adapter.getDataStream());
     }
 
     @Test
     void testGetDataStreamReturnsNotNull() throws IOException {
-        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         adapter.start();
         Flux<DataPoint> stream = adapter.getDataStream();
         assertNotNull(stream);
@@ -78,14 +91,14 @@ class GrpcReceiverAdapterTest {
 
     @Test
     void testStopServer() throws IOException, InterruptedException {
-        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         adapter.start();
         adapter.stop();
     }
 
     @Test
     void testStartMultipleTimes() throws IOException {
-        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         adapter.start();
         assertThrows(IllegalStateException.class, () -> {
             adapter.start();
@@ -94,7 +107,7 @@ class GrpcReceiverAdapterTest {
 
     @Test
     void testStopWithoutStart() throws InterruptedException {
-        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         assertThrows(IllegalStateException.class, () -> {
             adapter.stop();
         });
@@ -102,7 +115,7 @@ class GrpcReceiverAdapterTest {
 
     @Test
     void testGetDataStreamBeforeStart() {
-        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         assertThrows(IllegalStateException.class, () -> {
             adapter.getDataStream();
         });
@@ -110,7 +123,7 @@ class GrpcReceiverAdapterTest {
 
     @Test
     void testConvertResourceSpansToDataPoint() {
-        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine, mockWAL);
 
         byte[] traceId = new byte[16];
         for (int i = 0; i < 16; i++) {
@@ -145,7 +158,7 @@ class GrpcReceiverAdapterTest {
 
     @Test
     void testConvertEmptyResourceSpans() {
-        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine, mockWAL);
 
         ExportTraceServiceRequest request = ExportTraceServiceRequest.newBuilder()
             .build();
@@ -157,7 +170,7 @@ class GrpcReceiverAdapterTest {
 
     @Test
     void testConvertSpanWithoutTraceId() {
-        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine, mockWAL);
 
         ExportTraceServiceRequest request = ExportTraceServiceRequest.newBuilder()
             .addResourceSpans(io.opentelemetry.proto.trace.v1.ResourceSpans.newBuilder()
@@ -177,7 +190,7 @@ class GrpcReceiverAdapterTest {
 
     @Test
     void testConvertSpanWithAttributes() {
-        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine, mockWAL);
 
         byte[] traceId = new byte[16];
         ExportTraceServiceRequest request = ExportTraceServiceRequest.newBuilder()
@@ -209,7 +222,7 @@ class GrpcReceiverAdapterTest {
 
     @Test
     void testConvertMultipleSpans() {
-        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine, mockWAL);
 
         byte[] traceId = new byte[16];
         ExportTraceServiceRequest request = ExportTraceServiceRequest.newBuilder()
@@ -236,7 +249,7 @@ class GrpcReceiverAdapterTest {
 
     @Test
     void testDataStreamEmitsDataPoints() throws IOException, InterruptedException {
-        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         adapter.start();
 
         Flux<DataPoint> stream = adapter.getDataStream();
@@ -251,7 +264,7 @@ class GrpcReceiverAdapterTest {
     @Test
     @Timeout(5)
     void testConcurrentAccess() throws Exception {
-        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         adapter.start();
 
         List<Thread> threads = new ArrayList<>();
@@ -272,7 +285,7 @@ class GrpcReceiverAdapterTest {
 
     @Test
     void testBackpressureHandling() throws Exception {
-        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine);
+        adapter = new GrpcReceiverAdapter(testPort, mockWindowEngine, mockWAL);
         adapter.start();
 
         byte[] traceId = new byte[16];

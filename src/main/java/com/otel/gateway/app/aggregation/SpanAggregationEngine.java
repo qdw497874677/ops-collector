@@ -53,27 +53,60 @@ public class SpanAggregationEngine implements IWindower<AggregatedSpan> {
 
     @Override
     public AggregatedSpan merge(AggregatedSpan s1, AggregatedSpan s2) {
-        // TODO: Implement for delayed data
-        throw new UnsupportedOperationException("merge not yet implemented");
+        if (s1 == null) {
+            return s2;
+        }
+        if (s2 == null) {
+            return s1;
+        }
+        if (!s1.getKey().equals(s2.getKey())) {
+            throw new IllegalArgumentException("Cannot merge spans with different keys");
+        }
+
+        var mergedAttrs = new java.util.HashMap<>(s1.getMergedAttributes());
+        mergedAttrs.putAll(s2.getMergedAttributes());
+
+        long mergedDuration = Math.max(s1.getDuration(), s2.getDuration());
+
+        TriggerType mergedTrigger = s1.getTriggerType() == TriggerType.ATTRIBUTE || 
+                                 s2.getTriggerType() == TriggerType.ATTRIBUTE
+                                 ? TriggerType.ATTRIBUTE 
+                                 : TriggerType.TIMEOUT;
+
+        return new AggregatedSpan(
+            s1.getKey(),
+            java.util.Map.copyOf(mergedAttrs),
+            mergedDuration,
+            mergedTrigger
+        );
     }
 
     private Set<AggregatedSpan> checkTrigger(AggregationKey key) {
-        AggregationState state = states.get(key);
-        if (state == null) {
-            return Collections.emptySet();
-        }
+        AggregationState[] removedState = new AggregationState[1];
+        TriggerType[] triggerType = new TriggerType[1];
 
-        // 1. Attribute trigger: check for end window attribute
-        if (config.getEndWindowAttribute() != null) {
-            if (state.hasAttribute(config.getEndWindowAttribute())) {
-                return emitAndRemove(key, state, TriggerType.ATTRIBUTE);
+        states.computeIfPresent(key, (k, state) -> {
+            // 1. Attribute trigger: check for end window attribute
+            if (config.getEndWindowAttribute() != null && state.hasAttribute(config.getEndWindowAttribute())) {
+                removedState[0] = state;
+                triggerType[0] = TriggerType.ATTRIBUTE;
+                return null; // Remove from map
             }
-        }
 
-        // 2. Time trigger: check max window duration
-        long windowDuration = System.currentTimeMillis() - state.getStartTime();
-        if (windowDuration >= config.getMaxWindowDuration().toMillis()) {
-            return emitAndRemove(key, state, TriggerType.TIMEOUT);
+            // 2. Time trigger: check max window duration
+            long windowDuration = System.currentTimeMillis() - state.getStartTime();
+            if (windowDuration >= config.getMaxWindowDuration().toMillis()) {
+                removedState[0] = state;
+                triggerType[0] = TriggerType.TIMEOUT;
+                return null; // Remove from map
+            }
+
+            return state; // Keep in map
+        });
+
+        if (removedState[0] != null) {
+            AggregatedSpan span = removedState[0].toAggregatedSpan(triggerType[0]);
+            return Collections.singleton(span);
         }
 
         return Collections.emptySet();
@@ -90,8 +123,11 @@ public class SpanAggregationEngine implements IWindower<AggregatedSpan> {
     }
 
     public Set<AggregatedSpan> checkTimeouts() {
+        // Create snapshot of keys to avoid ConcurrentModificationException
+        Set<AggregationKey> keySnapshot = new java.util.HashSet<>(states.keySet());
+        
         Set<AggregatedSpan> result = new HashSet<>();
-        for (AggregationKey key : states.keySet()) {
+        for (AggregationKey key : keySnapshot) {
             result.addAll(checkTrigger(key));
         }
         return result;

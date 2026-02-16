@@ -30,8 +30,7 @@ class WALFactoryTest {
     
     @Test
     void testWALTypeEnum() {
-        assertEquals(2, WALFactory.WALType.values().length);
+        assertEquals(1, WALFactory.WALType.values().length);
         assertEquals("MEMORY", WALFactory.WALType.MEMORY.name());
-        assertEquals("REDIS", WALFactory.WALType.REDIS.name());
     }
 }

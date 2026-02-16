@@ -4,6 +4,11 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Configuration for span aggregation.
+ * 
+ * @since 1.0.0
+ */
 public class AggregationConfig {
 
     private final List<String> groupByAttributes;

@@ -11,6 +11,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Gateway configuration properties.
+ * <p>
+ * Configuration properties for the OpenTelemetry Gateway, including WAL settings.
+ * </p>
+ */
 @ConfigurationProperties(prefix = "gateway")
 @Validated
 public class GatewayProperties {
@@ -21,6 +27,7 @@ public class GatewayProperties {
     private List<ProcessorConfig> processors = new ArrayList<>();
     private List<ExporterConfig> exporters = new ArrayList<>();
     private AggregationPropertiesConfig aggregation = new AggregationPropertiesConfig();
+    private PositionConfig position = new PositionConfig();
     
     public ReceiversConfig getReceivers() { return receivers; }
     public void setReceivers(ReceiversConfig receivers) { this.receivers = receivers; }
@@ -39,6 +46,9 @@ public class GatewayProperties {
     
     public AggregationPropertiesConfig getAggregation() { return aggregation; }
     public void setAggregation(AggregationPropertiesConfig aggregation) { this.aggregation = aggregation; }
+    
+    public PositionConfig getPosition() { return position; }
+    public void setPosition(PositionConfig position) { this.position = position; }
     
     public static class ReceiversConfig {
         private OtlpConfig otlp = new OtlpConfig();
@@ -81,12 +91,15 @@ public class GatewayProperties {
         private String type = "session";
         private SessionConfig session = new SessionConfig();
         private WatermarkConfig watermark = new WatermarkConfig();
+        private ProcessingConfig processing = new ProcessingConfig();
         public String getType() { return type; }
         public void setType(String type) { this.type = type; }
         public SessionConfig getSession() { return session; }
         public void setSession(SessionConfig session) { this.session = session; }
         public WatermarkConfig getWatermark() { return watermark; }
         public void setWatermark(WatermarkConfig watermark) { this.watermark = watermark; }
+        public ProcessingConfig getProcessing() { return processing; }
+        public void setProcessing(ProcessingConfig processing) { this.processing = processing; }
     }
     
     public static class SessionConfig {
@@ -104,10 +117,63 @@ public class GatewayProperties {
         public void setAllowedLateness(Duration allowedLateness) { this.allowedLateness = allowedLateness; }
     }
     
+    public static class ProcessingConfig {
+        private String mode = "DIRECT";
+        public String getMode() { return mode; }
+        public void setMode(String mode) { this.mode = mode; }
+    }
+    
     public static class WalConfig {
         private ReceiveConfig receive = new ReceiveConfig();
+        
+        private String type = "memory";
+        private String redisHost = "localhost";
+        private int redisPort = 6379;
+        private String keyPrefix = "wal";
+        private int partitionCount = 16;
+        
+        private boolean autoPartitioning = false;
+        private String instanceId;
+        private String instanceSetKey = "wal:instances";
+        private long heartbeatIntervalSeconds = 5;
+        
         public ReceiveConfig getReceive() { return receive; }
         public void setReceive(ReceiveConfig receive) { this.receive = receive; }
+        
+        public String getType() { return type; }
+        public void setType(String type) { this.type = type; }
+        
+        public String getRedisHost() { return redisHost; }
+        public void setRedisHost(String redisHost) { this.redisHost = redisHost; }
+        
+        public int getRedisPort() { return redisPort; }
+        public void setRedisPort(int redisPort) { this.redisPort = redisPort; }
+        
+        public String getKeyPrefix() { return keyPrefix; }
+        public void setKeyPrefix(String keyPrefix) { this.keyPrefix = keyPrefix; }
+        
+        public int getPartitionCount() { return partitionCount; }
+        public void setPartitionCount(int partitionCount) { this.partitionCount = partitionCount; }
+        
+        public boolean isAutoPartitioning() { return autoPartitioning; }
+        public void setAutoPartitioning(boolean autoPartitioning) {
+            this.autoPartitioning = autoPartitioning;
+        }
+        
+        public String getInstanceId() { return instanceId; }
+        public void setInstanceId(String instanceId) {
+            this.instanceId = instanceId;
+        }
+        
+        public String getInstanceSetKey() { return instanceSetKey; }
+        public void setInstanceSetKey(String instanceSetKey) {
+            this.instanceSetKey = instanceSetKey;
+        }
+        
+        public long getHeartbeatIntervalSeconds() { return heartbeatIntervalSeconds; }
+        public void setHeartbeatIntervalSeconds(long heartbeatIntervalSeconds) {
+            this.heartbeatIntervalSeconds = heartbeatIntervalSeconds;
+        }
     }
     
     public static class ReceiveConfig {
@@ -172,5 +238,11 @@ public class GatewayProperties {
         
         public Map<String, String> getAttributeStrategies() { return attributeStrategies; }
         public void setAttributeStrategies(Map<String, String> attributeStrategies) { this.attributeStrategies = attributeStrategies; }
+    }
+    
+    public static class PositionConfig {
+        private String persistence = "memory";
+        public String getPersistence() { return persistence; }
+        public void setPersistence(String persistence) { this.persistence = persistence; }
     }
 }

@@ -1,199 +1,221 @@
 package com.otel.gateway.infra.wal;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.lettuce.core.RedisClient;
-import io.lettuce.core.RedisFuture;
-import io.lettuce.core.api.StatefulRedisConnection;
-import io.lettuce.core.api.async.RedisAsyncCommands;
-import io.lettuce.core.codec.RedisCodec;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
 
-import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
 
 /**
- * Unit tests for RedisWAL using Mockito to mock Redis connections.
- * These tests can run without a real Redis instance.
+ * RedisWAL单元测试
+ * COLA: 单元测试
  */
+@Testcontainers(disabledWithoutDocker = true)
 class RedisWALTest {
-    
-    @Mock
-    private RedisClient mockRedisClient;
-    
-    @Mock
-    private StatefulRedisConnection<String, byte[]> mockConnection;
-    
-    @Mock
-    private RedisAsyncCommands<String, byte[]> mockCommands;
-    
-    private RedisWAL redisWAL;
-    
+
+    private static final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Container
+    private static final GenericContainer<?> redisContainer =
+            new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
+                    .withExposedPorts(6379)
+                    .withStartupTimeout(Duration.ofSeconds(30));
+
+    private RedisClient redisClient;
+    private WALConfig config;
+    private RedisWAL wal;
+
     @BeforeEach
     void setUp() {
-        MockitoAnnotations.openMocks(this);
-        
-        // Setup mock connection - must be configured before RedisWAL is created
-        when(mockConnection.async()).thenReturn(mockCommands);
-        when(mockRedisClient.connect(any(RedisCodec.class))).thenReturn(mockConnection);
+        String redisUrl = "redis://" + redisContainer.getHost() + ":" + redisContainer.getMappedPort(6379);
+        redisClient = RedisClient.create(redisUrl);
+        config = WALConfig.builder()
+                .host(redisContainer.getHost())
+                .port(redisContainer.getMappedPort(6379))
+                .keyPrefix("test:wal")
+                .partitionCount(16)
+                .build();
     }
-    
+
     @AfterEach
-    void tearDown() {
-        if (redisWAL != null) {
-            try {
-                redisWAL.close().get();
-            } catch (Exception e) {
-                // Ignore
-            }
+    void tearDown() throws Exception {
+        if (wal != null) {
+            wal.close().get();
+        }
+        if (redisClient != null) {
+            redisClient.shutdown();
         }
     }
-    
+
     @Test
-    void testConstructorWithValidParameters() {
-        // Should not throw
-        assertDoesNotThrow(() -> {
-            redisWAL = new RedisWAL(mockRedisClient, "localhost", 6379, "test", 1024 * 1024, null);
-        });
-        
-        // Verify client was created (in constructor)
-        verify(mockRedisClient, atLeastOnce()).connect(any(RedisCodec.class));
+    @DisplayName("append() with valid JSON should return Position")
+    void testAppend_withValidData() throws Exception {
+        wal = new RedisWAL(redisClient, config);
+
+        String jsonData = "{\"trace_id\":\"test-trace-123\",\"timestamp\":1234567890,\"data\":\"test\"}";
+        byte[] data = jsonData.getBytes();
+
+        CompletableFuture<Position> future = wal.append(data);
+        Position position = future.get();
+
+        assertNotNull(position);
+        assertTrue(position.getPartitionId() >= 0 && position.getPartitionId() < 16);
+        assertTrue(position.getSequence() > 0);
+        assertEquals(1234567890L, position.getTimestamp());
     }
-    
+
     @Test
-    void testConstructorWithNegativeMaxMemoryBytes() {
-        Exception ex = assertThrows(IllegalArgumentException.class, () -> {
-            redisWAL = new RedisWAL(mockRedisClient, "localhost", 6379, "test", -1, null);
-        });
-        
-        assertTrue(ex.getMessage().contains("must be positive"));
+    @DisplayName("append() with invalid JSON should handle gracefully")
+    void testAppend_withInvalidJson() {
+        wal = new RedisWAL(redisClient, config);
+
+        byte[] invalidData = "not a json".getBytes();
+
+        CompletableFuture<Position> future = wal.append(invalidData);
+
+        assertThrows(ExecutionException.class, future::get);
     }
-    
+
     @Test
-    void testConstructorWithZeroMaxMemoryBytes() {
-        Exception ex = assertThrows(IllegalArgumentException.class, () -> {
-            redisWAL = new RedisWAL(mockRedisClient, "localhost", 6379, "test", 0, null);
-        });
-        
-        assertTrue(ex.getMessage().contains("must be positive"));
+    @DisplayName("read() with position and limit should return records")
+    void testRead_withPositionAndLimit_shouldReturnRecords() throws Exception {
+        wal = new RedisWAL(redisClient, config);
+
+        Map<String, Object> testData = new HashMap<>();
+        testData.put("trace_id", "test-trace-read");
+        testData.put("timestamp", System.currentTimeMillis());
+        byte[] data = objectMapper.writeValueAsBytes(testData);
+        wal.append(data).get();
+
+        Position pos = new Position(0, 1, System.currentTimeMillis());
+        List<Record> records = wal.read(pos, 10).get();
+
+        assertNotNull(records);
+        assertTrue(records.isEmpty(), "Redis List WAL does not support position-based reading");
     }
-    
+
     @Test
-    void testConstructorWithNullKeyPrefix() {
-        // Should not throw - null keyPrefix is allowed, gets default
-        assertDoesNotThrow(() -> {
-            redisWAL = new RedisWAL(mockRedisClient, "localhost", 6379, null, 1024, null);
-        });
+    @DisplayName("ack() with position should return position")
+    void testAck_withPosition_shouldReturnPosition() throws Exception {
+        wal = new RedisWAL(redisClient, config);
+
+        Map<String, Object> testData = new HashMap<>();
+        testData.put("trace_id", "test-trace-ack");
+        testData.put("timestamp", System.currentTimeMillis());
+        byte[] data = objectMapper.writeValueAsBytes(testData);
+        Position pos = wal.append(data).get();
+
+        Position acked = wal.ack(pos).get();
+
+        assertNotNull(acked);
+        assertEquals(pos, acked, "ACK should return the same position for idempotency");
     }
-    
+
     @Test
-    void testClose() throws Exception {
-        redisWAL = new RedisWAL(mockRedisClient, "localhost", 6379, "test", 1024, null);
-        redisWAL.close().get();
-        
-        // Verify close was called
-        verify(mockConnection).close();
-        verify(mockRedisClient).shutdown();
-    }
-    
-    @Test
-    void testHealthCheckWithPingFailure() throws Exception {
-        RedisFuture<String> pingFuture = mockRedisFuture("FAIL");
-        when(mockCommands.ping()).thenReturn(pingFuture);
-        
-        redisWAL = new RedisWAL(mockRedisClient, "localhost", 6379, "test", 1024, null);
-        HealthStatus status = redisWAL.health().get();
-        
-        assertFalse(status.isHealthy());
-        assertTrue(status.getMessage().contains("ping failed"));
-    }
-    
-    @Test
-    void testOperationAfterCloseThrowsException() throws Exception {
-        redisWAL = new RedisWAL(mockRedisClient, "localhost", 6379, "test", 1024, null);
-        redisWAL.close().get();
-        
-        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> {
-            redisWAL.append("test".getBytes()).get();
-        });
-        
-        assertTrue(ex.getMessage().contains("closed"));
-    }
-    
-    @Test
-    void testAsyncCreationWithMockedClient() throws Exception {
-        CompletableFuture<RedisWAL> futureWal = RedisWAL.createAsync(mockRedisClient, "localhost", 6379, "test:wal", 1024, ForkJoinPool.commonPool());
-        
-        assertNotNull(futureWal);
-        assertFalse(futureWal.isCompletedExceptionally());
-        
-        RedisWAL wal = futureWal.get(5, TimeUnit.SECONDS);
-        assertNotNull(wal);
-        
-        redisWAL = wal;
-        
-        verify(mockRedisClient, atLeastOnce()).connect(any(RedisCodec.class));
-    }
-    
-    // Helper methods
-    
-    @SuppressWarnings("unchecked")
-    private <T> RedisFuture<T> mockRedisFuture(T value) {
-        RedisFuture<T> mockFuture = mock(RedisFuture.class);
-        CompletableFuture<T> completed = CompletableFuture.completedFuture(value);
-        
-        when(mockFuture.toCompletableFuture()).thenReturn(completed);
-        
-        // Mock CompletionStage methods by delegating to CompletableFuture
-        when(mockFuture.thenApply(any())).thenAnswer(invocation -> {
-            CompletableFuture<?> result = completed.thenApply(invocation.getArgument(0));
-            return new CompletionStageWrapper<>(result);
-        });
-        
-        when(mockFuture.thenCompose(any())).thenAnswer(invocation -> {
-            CompletableFuture<?> result = completed.thenCompose(invocation.getArgument(0));
-            return new CompletionStageWrapper<>(result);
-        });
-        
-        when(mockFuture.exceptionally(any())).thenAnswer(invocation -> {
-            CompletableFuture<?> result = completed.exceptionally(invocation.getArgument(0));
-            return new CompletionStageWrapper<>(result);
-        });
-        
-        return mockFuture;
-    }
-    
-    @SuppressWarnings("unchecked")
-    private static class CompletionStageWrapper<T> extends CompletableFuture<T> implements RedisFuture<T> {
-        CompletionStageWrapper(CompletableFuture<T> future) {
-            // Copy the completion state from the source future
-            future.whenComplete((result, ex) -> {
-                if (ex != null) {
-                    this.completeExceptionally(ex);
-                } else {
-                    this.complete(result);
+    @DisplayName("append() with concurrent access should handle load")
+    void testAppend_concurrentAccess_shouldHandleLoad() throws Exception {
+        wal = new RedisWAL(redisClient, config);
+
+        int threadCount = 20;
+        int appendsPerThread = 10;
+        CountDownLatch latch = new CountDownLatch(threadCount);
+        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+        AtomicInteger successCount = new AtomicInteger(0);
+
+        for (int i = 0; i < threadCount; i++) {
+            executor.submit(() -> {
+                try {
+                    for (int j = 0; j < appendsPerThread; j++) {
+                        Map<String, Object> testData = new HashMap<>();
+                        testData.put("trace_id", UUID.randomUUID().toString());
+                        testData.put("timestamp", System.currentTimeMillis());
+                        byte[] data = objectMapper.writeValueAsBytes(testData);
+
+                        wal.append(data).get();
+                        successCount.incrementAndGet();
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                } finally {
+                    latch.countDown();
                 }
             });
         }
-        
-        @Override
-        public String getError() {
-            return null;
+
+        latch.await(30, TimeUnit.SECONDS);
+        executor.shutdown();
+        executor.awaitTermination(10, TimeUnit.SECONDS);
+
+        assertEquals(threadCount * appendsPerThread, successCount.get(),
+                "All concurrent appends should succeed");
+    }
+
+    @Test
+    @DisplayName("readAll() with many partitions should not create unbounded threads")
+    void testReadAll_withManyPartitions_shouldNotCreateUnboundedThreads() throws Exception {
+        RedisClient testRedisClient = RedisClient.create(
+            "redis://" + redisContainer.getHost() + ":" + redisContainer.getMappedPort(6379)
+        );
+        WALConfig testConfig = WALConfig.builder()
+            .host(redisContainer.getHost())
+            .port(redisContainer.getMappedPort(6379))
+            .keyPrefix("test:wal:many")
+            .partitionCount(32)
+            .build();
+        RedisWAL testWal = new RedisWAL(testRedisClient, testConfig);
+
+        int threadCountBefore = Thread.activeCount();
+
+        try {
+            testWal.readAll().take(Duration.ofSeconds(2)).blockFirst();
+        } catch (Exception e) {
+            // May timeout with no data, that's OK - we just want to check thread count
         }
-        
-        @Override
-        public boolean await(long timeout, java.util.concurrent.TimeUnit unit) throws InterruptedException {
-            return true;
-        }
+
+        int threadCountAfter = Thread.activeCount();
+
+        assertTrue(threadCountAfter - threadCountBefore <= 32,
+               "Thread creation should be bounded by partition count, was: " + (threadCountAfter - threadCountBefore));
+
+        testWal.close().get();
+        testRedisClient.shutdown();
+    }
+
+    @Test
+    @DisplayName("readAll() with blocking pop should consume data quickly")
+    void testReadAll_withBlockingPop_shouldConsumeDataQuickly() throws Exception {
+        wal = new RedisWAL(redisClient, config);
+
+        Map<String, Object> testData = new HashMap<>();
+        testData.put("trace_id", "test-blocking-read");
+        testData.put("timestamp", System.currentTimeMillis());
+        byte[] data = objectMapper.writeValueAsBytes(testData);
+        wal.append(data).get();
+
+        Record record = wal.readAll()
+            .timeout(Duration.ofSeconds(3))
+            .blockFirst();
+
+        assertNotNull(record, "Should consume data quickly with blocking pop");
     }
 }

@@ -1,5 +1,7 @@
 package com.otel.gateway.infra.wal;
 
+import reactor.core.publisher.Flux;
+
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
@@ -89,4 +91,13 @@ public interface IWAL {
      * @return 健康状态信息
      */
     CompletableFuture<HealthStatus> health();
+
+    /**
+     * 读取所有WAL记录
+     *
+     * <p>从位置0开始读取所有记录，返回响应式流。</p>
+     *
+     * @return 所有记录的响应式流
+     */
+    Flux<Record> readAll();
 }

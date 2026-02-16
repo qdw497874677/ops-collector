@@ -1,18 +1,25 @@
 package com.otel.gateway.config;
 
-import com.otel.gateway.app.window.IWindower;
-import com.otel.gateway.app.window.SessionWindower;
+import com.otel.gateway.app.aggregation.IWALConsumerService;
+import com.otel.gateway.app.aggregation.PositionService;
+import com.otel.gateway.app.aggregation.WALConsumerService;
+import com.otel.gateway.app.service.IWindowEngine;
 import com.otel.gateway.app.window.Watermark;
+import com.otel.gateway.domain.repository.IPositionRepository;
+import com.otel.gateway.infra.memory.MemoryPositionRepository;
+import com.otel.gateway.infra.wal.IWAL;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import java.time.Duration;
-
 /**
  * 窗口自动配置类。
  *
- * <p>根据配置创建窗口相关的Bean，包括Watermark和SessionWindower。</p>
+ * <p>创建窗口相关的通用Bean，包括Watermark。</p>
  *
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
@@ -24,13 +31,19 @@ public class WindowAutoConfiguration {
     /** 网关属性配置. */
     private final GatewayProperties properties;
 
+    /** MeterRegistry（可选）. */
+    private final MeterRegistry meterRegistry;
+
     /**
      * 构造窗口自动配置。
      *
      * @param properties 网关属性配置
+     * @param meterRegistry MeterRegistry（可选）
      */
-    public WindowAutoConfiguration(GatewayProperties properties) {
+    public WindowAutoConfiguration(GatewayProperties properties,
+                                    @Autowired(required = false) MeterRegistry meterRegistry) {
         this.properties = properties;
+        this.meterRegistry = meterRegistry;
     }
 
     /**
@@ -45,17 +58,66 @@ public class WindowAutoConfiguration {
     }
 
     /**
-     * 创建会话窗口器Bean。
+     * 创建Position仓储Bean。
      *
-     * @param watermark 水位线
-     * @return 会话窗口器实例
+     * <p>根据配置选择memory或redis实现。</p>
+     *
+     * @return Position仓储实例
      */
     @Bean
-    public IWindower sessionWindower(Watermark watermark) {
-        var sessionConfig = properties.getWindow().getEngine().getSession();
-        var gap = sessionConfig.getGap();
-        var maxDuration = sessionConfig.getMaxDuration();
+    @ConditionalOnMissingBean
+    public IPositionRepository positionRepository() {
+        var persistence = properties.getPosition().getPersistence();
+        if (persistence == null || persistence.trim().isEmpty()) {
+            persistence = "memory";
+        }
 
-        return new SessionWindower(gap, maxDuration, watermark);
+        switch (persistence.toLowerCase()) {
+            case "memory":
+                return new MemoryPositionRepository();
+            case "redis":
+                throw new IllegalArgumentException(
+                    "Redis position repository requires RedisClient bean. " +
+                    "Please provide a RedisClient bean or use 'memory' persistence.");
+            default:
+                throw new IllegalArgumentException(
+                    "Unknown position persistence type: " + persistence + ". Supported types: memory, redis");
+        }
+    }
+
+    /**
+     * 创建Position服务Bean。
+     *
+     * @param positionRepository Position仓储
+     * @return Position服务实例
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public PositionService positionService(IPositionRepository positionRepository) {
+        return new PositionService(positionRepository, meterRegistry);
+    }
+
+    /**
+     * 创建WAL消费者服务Bean。
+     *
+     * <p>仅在processing.mode=WAL_REPLAY时创建。</p>
+     *
+     * @param wal WAL实例
+     * @param windowEngine 窗口引擎
+     * @param positionService Position服务
+     * @return WAL消费者服务实例
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnProperty(
+        prefix = "gateway.window.processing",
+        name = "mode",
+        havingValue = "WAL_REPLAY"
+    )
+    public IWALConsumerService walConsumerService(
+            IWAL wal,
+            IWindowEngine windowEngine,
+            PositionService positionService) {
+        return new WALConsumerService(wal, windowEngine, positionService, meterRegistry);
     }
 }

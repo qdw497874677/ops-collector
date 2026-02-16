@@ -10,6 +10,8 @@ import com.otel.gateway.domain.model.Window;
 import com.otel.gateway.domain.model.WindowKey;
 import com.otel.gateway.domain.repository.IWindowRepository;
 import com.otel.gateway.domain.model.WindowState;
+import com.otel.gateway.infra.wal.IWAL;
+import com.otel.gateway.infra.wal.MemoryWAL;
 import io.opentelemetry.proto.trace.v1.ResourceSpans;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +37,7 @@ class EndToEndIntegrationTest {
     private WindowEngineApp windowEngine;
     private IWindowRepository windowRepository;
     private TestWindower windower;
+    private IWAL receiveWal;
     private int testPort = 59080;
     private HttpClient httpClient;
 
@@ -43,9 +46,10 @@ class EndToEndIntegrationTest {
         windowRepository = new InMemoryWindowRepository();
         windower = new TestWindower();
         Watermark watermark = new Watermark(Duration.ofSeconds(5));
+        receiveWal = new MemoryWAL(1024 * 1024);
 
         windowEngine = new WindowEngineApp(windower, watermark, windowRepository, null, null);
-        adapter = new HttpReceiverAdapter(testPort, windowEngine);
+        adapter = new HttpReceiverAdapter(testPort, windowEngine, receiveWal);
         httpClient = HttpClient.newHttpClient();
 
         adapter.start();
