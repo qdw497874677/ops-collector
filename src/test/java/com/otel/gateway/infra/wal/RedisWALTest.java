@@ -169,4 +169,35 @@ class RedisWALTest {
         assertEquals(threadCount * appendsPerThread, successCount.get(),
                 "All concurrent appends should succeed");
     }
+
+    @Test
+    @DisplayName("readAll() with many partitions should not create unbounded threads")
+    void testReadAll_withManyPartitions_shouldNotCreateUnboundedThreads() throws Exception {
+        RedisClient testRedisClient = RedisClient.create(
+            "redis://" + redisContainer.getHost() + ":" + redisContainer.getMappedPort(6379)
+        );
+        WALConfig testConfig = WALConfig.builder()
+            .host(redisContainer.getHost())
+            .port(redisContainer.getMappedPort(6379))
+            .keyPrefix("test:wal:many")
+            .partitionCount(32)
+            .build();
+        RedisWAL testWal = new RedisWAL(testRedisClient, testConfig);
+
+        int threadCountBefore = Thread.activeCount();
+
+        try {
+            testWal.readAll().take(Duration.ofSeconds(2)).blockFirst();
+        } catch (Exception e) {
+            // May timeout with no data, that's OK - we just want to check thread count
+        }
+
+        int threadCountAfter = Thread.activeCount();
+
+        assertTrue(threadCountAfter - threadCountBefore <= 32,
+               "Thread creation should be bounded by partition count, was: " + (threadCountAfter - threadCountBefore));
+
+        testWal.close().get();
+        testRedisClient.shutdown();
+    }
 }

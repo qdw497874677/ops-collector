@@ -23,6 +23,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 基于Redis Lists的WAL实现
@@ -41,6 +44,7 @@ public class RedisWAL implements IWAL {
     private final StatefulRedisConnection<String, byte[]> connection;
     private final GenericObjectPool<StatefulRedisConnection<String, byte[]>> connectionPool;
     private final GenericObjectPoolConfig<StatefulRedisConnection<String, byte[]>> poolConfig;
+    private final ExecutorService partitionConsumerExecutor;
     private volatile boolean closed = false;
 
     private final RedisInstanceRegistry instanceRegistry;
@@ -95,8 +99,18 @@ public class RedisWAL implements IWAL {
                 poolConfig
         );
 
+        int maxConsumers = Math.min(config.getPartitionCount(), 32);
+        this.partitionConsumerExecutor = Executors.newFixedThreadPool(maxConsumers, r -> {
+            Thread thread = new Thread(r);
+            thread.setDaemon(true);
+            thread.setName("partition-consumer-" + thread.getId());
+            return thread;
+        });
+
         logger.info("RedisWAL connection pool created: maxTotal={}, maxIdle={}",
                 poolConfig.getMaxTotal(), poolConfig.getMaxIdle());
+
+        logger.info("RedisWAL partition consumer executor created: maxThreads={}", maxConsumers);
 
         try {
             if (config.isAutoPartitioning()) {
@@ -196,17 +210,11 @@ public class RedisWAL implements IWAL {
         }
 
         List<Flux<Record>> partitionFluxes = new ArrayList<>();
-        for (int partitionId : partitions) {
-            partitionFluxes.add(Flux.create(sink -> {
-                Runnable task = () -> consumePartition(partitionId, sink);
-                if (config.getExecutor() != null) {
-                    config.getExecutor().execute(task);
-                } else {
-                    Thread thread = new Thread(task);
-                    thread.setDaemon(true);
-                    thread.start();
-                }
-            }));
+        for (Integer partitionId : partitions) {
+            Flux<Record> flux = Flux.create(sink -> {
+                partitionConsumerExecutor.execute(() -> consumePartition(partitionId, sink));
+            }, FluxSink.OverflowStrategy.BUFFER);
+            partitionFluxes.add(flux);
         }
 
         return Flux.merge(partitionFluxes);
@@ -429,6 +437,19 @@ public class RedisWAL implements IWAL {
             }
             closed = true;
             logger.info("Closing RedisWAL");
+
+            if (partitionConsumerExecutor != null) {
+                partitionConsumerExecutor.shutdown();
+                try {
+                    if (!partitionConsumerExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+                        partitionConsumerExecutor.shutdownNow();
+                    }
+                } catch (InterruptedException e) {
+                    partitionConsumerExecutor.shutdownNow();
+                    Thread.currentThread().interrupt();
+                }
+                logger.info("RedisWAL partition consumer executor shut down");
+            }
 
             if (partitionManager != null) {
                 partitionManager.close();
