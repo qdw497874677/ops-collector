@@ -31,9 +31,9 @@ class ExporterAutoConfigurationIntegrationTest {
     @Test
     void testDefaultExporter() {
         // Verify default exporter from application.yaml
-        // application.yaml configures an otlp-grpc exporter by default
+        // application.yaml configures an otlp-grpc exporter (stub) by default
         assertNotNull(exporter, "IExporter bean should be created from default configuration");
-        assertEquals("otlp-grpc", exporter.getName());
+        assertEquals("otlp-grpc-stub", exporter.getName());
     }
     
     @Nested
@@ -51,7 +51,7 @@ class ExporterAutoConfigurationIntegrationTest {
             // Verify custom exporter configuration
             if (exporter != null) {
                 assertNotNull(exporter, "IExporter bean should be created");
-                assertEquals("otlp-grpc", exporter.getName());
+                assertEquals("otlp-grpc-stub", exporter.getName());
                 
                 // Verify endpoint configuration (need to access config)
                 // here we just verify type
