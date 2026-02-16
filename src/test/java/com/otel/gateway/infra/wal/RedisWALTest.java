@@ -200,4 +200,22 @@ class RedisWALTest {
         testWal.close().get();
         testRedisClient.shutdown();
     }
+
+    @Test
+    @DisplayName("readAll() with blocking pop should consume data quickly")
+    void testReadAll_withBlockingPop_shouldConsumeDataQuickly() throws Exception {
+        wal = new RedisWAL(redisClient, config);
+
+        Map<String, Object> testData = new HashMap<>();
+        testData.put("trace_id", "test-blocking-read");
+        testData.put("timestamp", System.currentTimeMillis());
+        byte[] data = objectMapper.writeValueAsBytes(testData);
+        wal.append(data).get();
+
+        Record record = wal.readAll()
+            .timeout(Duration.ofSeconds(3))
+            .blockFirst();
+
+        assertNotNull(record, "Should consume data quickly with blocking pop");
+    }
 }

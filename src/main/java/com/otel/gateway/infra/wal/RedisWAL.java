@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.otel.gateway.app.partition.PartitionManager;
 import com.otel.gateway.infra.redis.RedisInstanceRegistry;
+import io.lettuce.core.KeyValue;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.codec.ByteArrayCodec;
@@ -37,7 +38,7 @@ public class RedisWAL implements IWAL {
 
     private static final Logger logger = LoggerFactory.getLogger(RedisWAL.class);
     private static final ObjectMapper objectMapper = new ObjectMapper();
-    private static final long POLL_INTERVAL_MS = 100;
+    private static final int BRPOP_TIMEOUT_SECONDS = 5;
 
     private final RedisClient redisClient;
     private final WALConfig config;
@@ -226,8 +227,10 @@ public class RedisWAL implements IWAL {
 
         try {
             while (!closed && !sink.isCancelled()) {
-                byte[] data = connection.sync().rpop(key);
-                if (data != null) {
+                KeyValue<String, byte[]> result = connection.sync().brpop(BRPOP_TIMEOUT_SECONDS, key);
+
+                if (result != null && result.hasValue()) {
+                    byte[] data = result.getValue();
                     try {
                         JsonNode jsonNode = objectMapper.readTree(data);
                         long timestamp = jsonNode.path("timestamp").asLong(System.currentTimeMillis());
@@ -239,19 +242,24 @@ public class RedisWAL implements IWAL {
                         sink.error(e);
                         return;
                     }
-                } else {
-                    try {
-                        Thread.sleep(POLL_INTERVAL_MS);
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        break;
-                    }
                 }
+                // If brpop times out (null result), loop continues without explicit sleep
+                // BRPOP efficiently blocks on the server side, avoiding busy-wait polling
             }
             sink.complete();
         } catch (Exception e) {
-            logger.error("Error consuming partition: {}", partitionId, e);
-            sink.error(e);
+            // Handle thread interruptions gracefully - preserve interrupt status and complete normally.
+            // Thread interruption during BRPOP is wrapped by Lettuce in a RedisException.
+            // This handles JVM shutdown or explicit thread interruption scenarios.
+            if (e.getCause() instanceof InterruptedException
+                    || e.getClass().getName().contains("InterruptedException")) {
+                Thread.currentThread().interrupt();
+                logger.debug("Partition {} consumer interrupted", partitionId);
+                sink.complete();
+            } else {
+                logger.error("Error consuming partition: {}", partitionId, e);
+                sink.error(e);
+            }
         }
     }
 
