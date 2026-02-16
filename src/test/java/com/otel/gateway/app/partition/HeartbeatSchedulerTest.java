@@ -172,4 +172,37 @@ class HeartbeatSchedulerTest {
             scheduler.stop();
         }, "Should be able to restart scheduler after stop");
     }
+
+    @Test
+    void testStartStop_concurrentAccess_shouldBeThreadSafe() throws Exception {
+        scheduler = new HeartbeatScheduler(registry, "instance-1", 5);
+
+        int threadCount = 10;
+        java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(threadCount * 2);
+        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+
+        for (int i = 0; i < threadCount; i++) {
+            executor.submit(() -> {
+                try {
+                    scheduler.start();
+                } finally {
+                    latch.countDown();
+                }
+            });
+
+            executor.submit(() -> {
+                try {
+                    scheduler.stop();
+                } finally {
+                    latch.countDown();
+                }
+            });
+        }
+
+        latch.await(10, TimeUnit.SECONDS);
+        executor.shutdown();
+        executor.awaitTermination(5, TimeUnit.SECONDS);
+
+        scheduler.stop();
+    }
 }

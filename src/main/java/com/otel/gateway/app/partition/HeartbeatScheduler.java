@@ -25,6 +25,7 @@ public class HeartbeatScheduler {
     private final String instanceId;
     private final long intervalSeconds;
     private final AtomicBoolean running;
+    private final Object lifecycleLock = new Object();
     private ScheduledExecutorService scheduler;
 
     /**
@@ -46,23 +47,43 @@ public class HeartbeatScheduler {
      * 启动调度器
      *
      * <p>创建单线程调度器，以固定速率续约心跳。支持幂等调用。</p>
+     *
+     * <p>This method is idempotent - multiple calls are safe. The lifecycle
+     * is managed with synchronization to prevent race conditions during
+     * concurrent start/stop operations.</p>
+     *
+     * @throws IllegalStateException if scheduler cannot be created
      */
     public void start() {
-        if (running.compareAndSet(false, true)) {
-            scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-                Thread t = new Thread(r, "heartbeat-scheduler");
-                t.setDaemon(true);
-                return t;
-            });
-            scheduler.scheduleAtFixedRate(
-                this::renewHeartbeat,
-                0,
-                intervalSeconds,
-                TimeUnit.SECONDS
-            );
-            logger.info("HeartbeatScheduler started for instance: {}", instanceId);
-        } else {
-            logger.debug("HeartbeatScheduler already running for instance: {}", instanceId);
+        synchronized (lifecycleLock) {
+            if (running.get()) {
+                logger.warn("HeartbeatScheduler already running");
+                return;
+            }
+
+            try {
+                scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+                    Thread thread = new Thread(r, "heartbeat-scheduler");
+                    thread.setDaemon(true);
+                    return thread;
+                });
+
+                scheduler.scheduleAtFixedRate(
+                    this::renewHeartbeat,
+                    0,
+                    intervalSeconds,
+                    TimeUnit.SECONDS
+                );
+
+                running.set(true);
+                logger.info("HeartbeatScheduler started for instance: {}", instanceId);
+            } catch (Exception e) {
+                running.set(false);
+                if (scheduler != null) {
+                    scheduler.shutdownNow();
+                }
+                throw new IllegalStateException("Failed to start HeartbeatScheduler", e);
+            }
         }
     }
 
@@ -70,25 +91,32 @@ public class HeartbeatScheduler {
      * 停止调度器
      *
      * <p>优雅关闭，等待5秒后强制关闭。支持幂等调用。</p>
+     *
+     * <p>This method is idempotent - multiple calls are safe. The lifecycle
+     * is managed with synchronization to prevent race conditions during
+     * concurrent start/stop operations.</p>
      */
     public void stop() {
-        if (running.compareAndSet(true, false)) {
+        synchronized (lifecycleLock) {
+            if (!running.get()) {
+                return;
+            }
+
+            running.set(false);
+
             if (scheduler != null) {
                 scheduler.shutdown();
                 try {
                     if (!scheduler.awaitTermination(5, TimeUnit.SECONDS)) {
-                        logger.warn("HeartbeatScheduler did not terminate in time, forcing shutdown");
                         scheduler.shutdownNow();
                     }
                 } catch (InterruptedException e) {
-                    logger.warn("HeartbeatScheduler shutdown interrupted", e);
                     scheduler.shutdownNow();
                     Thread.currentThread().interrupt();
                 }
-                logger.info("HeartbeatScheduler stopped for instance: {}", instanceId);
             }
-        } else {
-            logger.debug("HeartbeatScheduler not running for instance: {}", instanceId);
+
+            logger.info("HeartbeatScheduler stopped for instance: {}", instanceId);
         }
     }
 
