@@ -641,7 +641,33 @@ redis-cli --scan --pattern "wal:partition:*" | \
 - **COLA Design**: [docs/cola-layering-wal-design.md](cola-layering-wal-design.md)
 - **Main README**: [../README.md](../README.md)
 
+## Production Readiness Checklist
+
+### Configuration Validation
+- [ ] `instance-id` is explicitly configured (unique per instance)
+- [ ] `partition-count` >= expected instance count
+- [ ] Redis persistence enabled (AOF or RDB)
+- [ ] Redis TLS configured for production
+- [ ] Connection pool sized appropriately (maxTotal >= expected concurrent ops)
+
+### Monitoring Setup
+- [ ] Micrometer metrics configured and exported
+- [ ] Dashboard created for `wal.partition.count`
+- [ ] Alert configured for `wal.heartbeat.failure`
+- [ ] Alert configured for circuit breaker state changes
+- [ ] Health check endpoint integrated with monitoring system
+
+### Known Limitations
+- **Position-based reading**: Not supported with Redis Lists (returns empty list)
+- **Implicit acknowledgment**: Records consumed immediately with RPOP
+- **Fixed partition count**: Requires restart to change (16 partitions by default)
+- **Single Redis dependency**: Requires Redis HA for production
+
+### Upgrade Notes
+- Current implementation: **Production Ready** (after hardening)
+- Recommended for: Staging and Production environments
+
 ---
 
 **Version**: 1.0.0
-**Last Updated**: 2026-02-15
+**Last Updated**: 2026-02-16
