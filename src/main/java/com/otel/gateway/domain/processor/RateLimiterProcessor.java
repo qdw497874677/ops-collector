@@ -52,7 +52,7 @@ public class RateLimiterProcessor<T> {
                     rateLimit * elapsedNanos / TimeUnit.SECONDS.toNanos(1),
                     maxTokens
                 );
-                semaphore.release(tokensToAdd - semaphore.availablePermits());
+                semaphore.release(tokensToAdd);
             }
         }
     }

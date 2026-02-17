@@ -19,6 +19,7 @@ public class ProcessorProperties {
         private boolean enabled = true;
         private long memoryLimitMiB = 512;
         private long softLimitMiB = 400;
+        private long checkIntervalMs = 100;
 
         public boolean isEnabled() {
             return enabled;
@@ -42,6 +43,14 @@ public class ProcessorProperties {
 
         public void setSoftLimitMiB(long softLimitMiB) {
             this.softLimitMiB = softLimitMiB;
+        }
+
+        public long getCheckIntervalMs() {
+            return checkIntervalMs;
+        }
+
+        public void setCheckIntervalMs(long checkIntervalMs) {
+            this.checkIntervalMs = checkIntervalMs;
         }
     }
 }

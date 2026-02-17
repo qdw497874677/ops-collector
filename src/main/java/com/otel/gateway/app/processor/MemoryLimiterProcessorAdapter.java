@@ -9,7 +9,11 @@ public class MemoryLimiterProcessorAdapter implements IProcessor<DataPoint> {
     private final MemoryLimiterProcessor<DataPoint> delegate;
 
     public MemoryLimiterProcessorAdapter(long memoryLimitMiB, long softLimitMiB) {
-        this.delegate = new MemoryLimiterProcessor<>(memoryLimitMiB, softLimitMiB, 100);
+        this(memoryLimitMiB, softLimitMiB, 100);
+    }
+
+    public MemoryLimiterProcessorAdapter(long memoryLimitMiB, long softLimitMiB, long checkIntervalMs) {
+        this.delegate = new MemoryLimiterProcessor<>(memoryLimitMiB, softLimitMiB, checkIntervalMs);
     }
 
     @Override

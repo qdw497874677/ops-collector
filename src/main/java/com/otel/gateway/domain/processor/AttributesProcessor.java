@@ -59,6 +59,8 @@ public class AttributesProcessor<T> {
                 case UPSERT:
                     attributes.put(action.key, action.value);
                     break;
+                default:
+                    break;
             }
         }
 

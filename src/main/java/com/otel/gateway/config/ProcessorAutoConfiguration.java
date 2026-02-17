@@ -45,7 +45,8 @@ public class ProcessorAutoConfiguration {
         ProcessorProperties.MemoryLimiter config = processorProperties.getMemoryLimiter();
         return new MemoryLimiterProcessorAdapter(
             config.getMemoryLimitMiB(),
-            config.getSoftLimitMiB()
+            config.getSoftLimitMiB(),
+            config.getCheckIntervalMs()
         );
     }
 
