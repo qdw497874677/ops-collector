@@ -27,10 +27,7 @@ public final class MetricsBatch {
         if (metrics == null || metrics.length == 0) {
             return EMPTY;
         }
-        List<MetricData> list = new ArrayList<>();
-        for (MetricData m : metrics) {
-            list.add(m);
-        }
+        List<MetricData> list = List.of(metrics);
         return new MetricsBatch(list);
     }
 

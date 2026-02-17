@@ -185,4 +185,26 @@ class ConnectorFactoryTest {
             assertTrue(result.isEmpty());
         }
     }
+
+    @Nested
+    @DisplayName("find() generic method")
+    class FindGenericMethod {
+
+        @Test
+        @DisplayName("should return matching connector with generic types")
+        void shouldReturnMatchingConnectorWithGenericTypes() {
+            Optional<IConnector<Object, Object>> result = factory.find(SignalType.TRACES, SignalType.METRICS);
+
+            assertTrue(result.isPresent());
+            assertEquals(tracesToMetricsConnector, result.get());
+        }
+
+        @Test
+        @DisplayName("should return empty for non-existent combination")
+        void shouldReturnEmptyForNonExistentCombination() {
+            Optional<IConnector<Object, Object>> result = factory.find(SignalType.LOGS, SignalType.TRACES);
+
+            assertFalse(result.isPresent());
+        }
+    }
 }
