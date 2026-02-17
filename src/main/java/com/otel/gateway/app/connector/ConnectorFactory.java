@@ -2,7 +2,6 @@ package com.otel.gateway.app.connector;
 
 import com.otel.gateway.domain.connector.IConnector;
 import com.otel.gateway.domain.model.SignalType;
-import org.springframework.stereotype.Component;
 
 import java.util.Collections;
 import java.util.List;
@@ -14,7 +13,6 @@ import java.util.stream.Collectors;
  * Connector 工厂类 - 管理和查找 Connector
  * COLA: App 层服务
  */
-@Component
 public class ConnectorFactory {
 
     private final List<IConnector<?, ?>> connectors;
