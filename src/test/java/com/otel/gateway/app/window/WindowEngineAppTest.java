@@ -374,4 +374,21 @@ class WindowEngineAppTest {
         assertTrue(engine.getActiveWindowCount() < 10,
             "Stale windows should be cleaned up. Active count: " + engine.getActiveWindowCount());
     }
+
+    @Test
+    void constructorWithProcessorChainShouldInitializeAllFields() {
+        IProcessor<DataPoint> mockProcessorChain = mock(IProcessor.class);
+        
+        WindowEngineApp app = new WindowEngineApp(mockProcessorChain);
+        
+        assertFalse(app.isShutdown(), "isShutdown should be false initially");
+        assertNotNull(app.getActiveWindowCount(), "windowContexts should be initialized");
+        assertEquals(0, app.getActiveWindowCount(), "windowContexts should be empty");
+    }
+
+    @Test
+    void constructorWithProcessorChainShouldRejectNull() {
+        assertThrows(IllegalArgumentException.class, 
+            () -> new WindowEngineApp((IProcessor<DataPoint>) null));
+    }
 }

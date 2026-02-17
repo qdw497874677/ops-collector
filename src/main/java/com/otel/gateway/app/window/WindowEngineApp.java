@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Window Engine Application implementing IWindowEngine interface.
- * 
+ *
  * <h2>Core Responsibilities</h2>
  * <ul>
  *   <li>Process continuous data streams and generate windowed results</li>
@@ -33,145 +33,182 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *   <li>Integrate IWindowRepository for state persistence</li>
  *   <li>Manage window contexts using ConcurrentHashMap</li>
  * </ul>
- * 
+ *
  * <h2>Data Flow</h2>
  * <pre>
- * DataPoint → extract key → IWindower.assign() → WindowContext
- *                                          ↓
- *                          IWindower.shouldTrigger() → emit WindowedData
+ * DataPoint -&gt; extract key -&gt; IWindower.assign() -&gt; WindowContext
+ *                                          |
+ *                          IWindower.shouldTrigger() -&gt; emit WindowedData
  * </pre>
- * 
+ *
  * <h2>Thread Safety</h2>
  * <p>This implementation is thread-safe. All shared state is managed using
  * ConcurrentHashMap and atomic operations.</p>
- * 
+ *
  * <h2>State Persistence</h2>
  * <p>Window states are persisted via IWindowRepository for fault tolerance.
  * States are saved on window trigger and restored on engine restart.</p>
- * 
+ *
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
  */
-public class WindowEngineApp implements IWindowEngine {
+public final class WindowEngineApp implements IWindowEngine {
 
-    private static final Logger log = LoggerFactory.getLogger(WindowEngineApp.class);
+    /** Logger instance. */
+    private static final Logger LOG =
+        LoggerFactory.getLogger(WindowEngineApp.class);
 
-    /** 窗口分配策略. */
-    private final IWindower windower;
-    private final Watermark watermark;
-    private final IWindowRepository repository;
-    private final IExporter exporter;
-    private final com.otel.gateway.app.service.IProcessor processor;
-    private final ConcurrentHashMap<WindowKey, WindowContext> windowContexts;
-    private final AtomicBoolean isShutdown;
-    private final ScheduledExecutorService cleanupScheduler;
-    private final IProcessor<DataPoint> processorChain;
+    /** Cleanup interval in minutes. */
     private static final long CLEANUP_INTERVAL_MINUTES = 1;
+
+    /** Maximum inactive time before window is considered stale. */
     private static final long MAX_INACTIVE_MINUTES = 5;
-    
+
+    /** Shutdown timeout in seconds. */
+    private static final long SHUTDOWN_TIMEOUT_SECONDS = 5;
+
+    /** Window assignment strategy. */
+    private final IWindower windower;
+
+    /** Watermark for late data handling. */
+    private final Watermark watermark;
+
+    /** Repository for state persistence. */
+    private final IWindowRepository repository;
+
+    /** Exporter for windowed data (optional). */
+    private final IExporter exporter;
+
+    /** Processor for data preprocessing (optional). */
+    private final com.otel.gateway.app.service.IProcessor processor;
+
+    /** Active window contexts indexed by key. */
+    private final ConcurrentHashMap<WindowKey, WindowContext> windowContexts;
+
+    /** Shutdown flag. */
+    private final AtomicBoolean isShutdown;
+
+    /** Scheduler for periodic cleanup. */
+    private final ScheduledExecutorService cleanupScheduler;
+
+    /** Processor chain for single-point processing mode. */
+    private final IProcessor<DataPoint> processorChain;
+
     /**
      * Constructs a WindowEngineApp with a processor chain.
      *
-     * @param processorChain the processor chain for processing data points
-     * @throws IllegalArgumentException if processorChain is null
+     * @param chain the processor chain for processing data points
+     * @throws IllegalArgumentException if chain is null
      */
-    public WindowEngineApp(IProcessor<DataPoint> processorChain) {
-        if (processorChain == null) {
+    public WindowEngineApp(final IProcessor<DataPoint> chain) {
+        if (chain == null) {
             throw new IllegalArgumentException("processorChain cannot be null");
         }
-        this.processorChain = processorChain;
+        this.processorChain = chain;
         this.windower = null;
         this.watermark = null;
-        this.repository = null;
+        this.repository = new InMemoryWindowRepository();
         this.exporter = null;
         this.processor = null;
-        this.windowContexts = null;
+        this.windowContexts = new ConcurrentHashMap<>();
         this.isShutdown = new AtomicBoolean(false);
-        this.cleanupScheduler = null;
-        
-        log.info("WindowEngineApp initialized with processor chain");
+        this.cleanupScheduler = new ScheduledThreadPoolExecutor(1);
+
+        schedulePeriodicCleanup();
+
+        LOG.info("WindowEngineApp initialized with processor chain");
     }
 
     /**
      * Constructs a WindowEngineApp with required dependencies.
      *
-     * @param windower the window assignment strategy
-     * @param watermark the watermark for late data handling
-     * @param repository the repository for state persistence
-     * @param exporter the exporter for exporting windowed data (optional, can be null)
-     * @param processor the processor for data preprocessing (optional, can be null)
+     * @param win the window assignment strategy
+     * @param wm the watermark for late data handling
+     * @param repo the repository for state persistence
+     * @param exp the exporter for exporting windowed data (optional)
+     * @param proc the processor for data preprocessing (optional)
      * @throws IllegalArgumentException if any required parameter is null
      */
-    public WindowEngineApp(IWindower windower, Watermark watermark, IWindowRepository repository, IExporter exporter, com.otel.gateway.app.service.IProcessor processor) {
-        if (windower == null) {
+    public WindowEngineApp(final IWindower win,
+                           final Watermark wm,
+                           final IWindowRepository repo,
+                           final IExporter exp,
+                           final com.otel.gateway.app.service.IProcessor proc) {
+        if (win == null) {
             throw new IllegalArgumentException("windower cannot be null");
         }
-        if (watermark == null) {
+        if (wm == null) {
             throw new IllegalArgumentException("watermark cannot be null");
         }
-        if (repository == null) {
+        if (repo == null) {
             throw new IllegalArgumentException("repository cannot be null");
         }
-        
-        this.windower = windower;
-        this.watermark = watermark;
-        this.repository = repository;
-        this.exporter = exporter;
-        this.processor = processor;
+
+        this.windower = win;
+        this.watermark = wm;
+        this.repository = repo;
+        this.exporter = exp;
+        this.processor = proc;
         this.processorChain = null;
         this.windowContexts = new ConcurrentHashMap<>();
         this.isShutdown = new AtomicBoolean(false);
         this.cleanupScheduler = new ScheduledThreadPoolExecutor(1);
-        
+
         restoreWindowStates();
-        
+
         schedulePeriodicCleanup();
-        
-        log.info("WindowEngineApp initialized with {} restored window contexts, exporter: {}, processor: {}", 
-            windowContexts.size(), exporter != null ? exporter.getName() : "none", 
-            processor != null ? processor.getClass().getSimpleName() : "none");
+
+        LOG.info("WindowEngineApp initialized with {} restored window "
+            + "contexts, exporter: {}, processor: {}",
+            windowContexts.size(),
+            exp != null ? exp.getName() : "none",
+            proc != null ? proc.getClass().getSimpleName() : "none");
     }
 
-    
     /**
      * Process a single data point through the processor chain.
      *
      * @param dataPoint Input data point
      * @return Completion signal
-     * @throws IllegalArgumentException if dataPoint is null or processorChain is not configured
+     * @throws IllegalArgumentException if dataPoint is null
+     * @throws IllegalStateException if processorChain is not configured
      */
-    public Mono<Void> process(DataPoint dataPoint) {
+    public Mono<Void> process(final DataPoint dataPoint) {
         if (dataPoint == null) {
             throw new IllegalArgumentException("dataPoint cannot be null");
         }
         if (processorChain == null) {
-            throw new IllegalStateException("processorChain not configured. Use the processor chain constructor.");
+            throw new IllegalStateException(
+                "processorChain not configured. Use processor chain ctor.");
         }
-        
-        log.debug("Processing data point: {}", dataPoint);
-        
+
+        LOG.debug("Processing data point: {}", dataPoint);
+
         return processorChain.process(dataPoint)
             .then()
-            .doOnError(e -> log.error("Failed to process data point: {}", dataPoint, e));
+            .doOnError(e -> LOG.error("Failed to process: {}", dataPoint, e));
     }
 
     @Override
-    public Flux<WindowedData> process(Flux<DataPoint> stream) {
+    public Flux<WindowedData> process(final Flux<DataPoint> stream) {
         if (stream == null) {
             throw new IllegalArgumentException("stream cannot be null");
         }
-        
+
         if (isShutdown.get()) {
             return Flux.error(new IllegalStateException("Engine is shutdown"));
         }
-        
-        Flux<DataPoint> processedStream = processor != null ? processor.process(stream) : stream;
-        
+
+        Flux<DataPoint> processedStream = stream;
+        if (processor != null) {
+            processedStream = processor.process(stream);
+        }
+
         return processedStream
             .doOnNext(this::updateWatermark)
             .flatMap(this::processDataPoint)
-            .doOnComplete(() -> log.debug("Stream processing completed"))
-            .doOnError(e -> log.error("Error processing stream", e));
+            .doOnComplete(() -> LOG.debug("Stream processing completed"))
+            .doOnError(e -> LOG.error("Error processing stream", e));
     }
 
     @Override
@@ -183,12 +220,13 @@ public class WindowEngineApp implements IWindowEngine {
     public Mono<Void> close() {
         return Mono.fromRunnable(() -> {
             if (isShutdown.compareAndSet(false, true)) {
-                log.info("Shutting down WindowEngineApp");
-                
+                LOG.info("Shutting down WindowEngineApp");
+
                 if (cleanupScheduler != null) {
                     cleanupScheduler.shutdown();
                     try {
-                        if (!cleanupScheduler.awaitTermination(5, TimeUnit.SECONDS)) {
+                        if (!cleanupScheduler.awaitTermination(
+                            SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                             cleanupScheduler.shutdownNow();
                         }
                     } catch (InterruptedException e) {
@@ -196,13 +234,13 @@ public class WindowEngineApp implements IWindowEngine {
                         Thread.currentThread().interrupt();
                     }
                 }
-                
+
                 if (windowContexts != null) {
                     persistAllWindowStates();
                     emitAndClearAllWindows();
                 }
-                
-                log.info("WindowEngineApp shutdown complete");
+
+                LOG.info("WindowEngineApp shutdown complete");
             }
         });
     }
@@ -232,9 +270,10 @@ public class WindowEngineApp implements IWindowEngine {
      */
     public Flux<WindowedData> triggerEligibleWindows() {
         long currentWatermark = watermark.getCurrent();
-        
+
         return Flux.fromIterable(windowContexts.entrySet())
-            .filter(entry -> shouldTriggerWindow(entry.getValue(), currentWatermark))
+            .filter(entry -> shouldTriggerWindow(entry.getValue(),
+                currentWatermark))
             .flatMap(entry -> triggerWindow(entry.getKey(), entry.getValue()));
     }
 
@@ -245,40 +284,42 @@ public class WindowEngineApp implements IWindowEngine {
         cleanupStaleWindows();
     }
 
-    private void updateWatermark(DataPoint data) {
+    private void updateWatermark(final DataPoint data) {
         watermark.update();
     }
 
-    private Flux<WindowedData> processDataPoint(DataPoint data) {
+    private Flux<WindowedData> processDataPoint(final DataPoint data) {
         if (data == null) {
             return Flux.empty();
         }
-        
+
         if (watermark.isLate(data.getTimestamp())) {
-            log.debug("Dropping late data point at timestamp: {}", data.getTimestamp());
+            LOG.debug("Dropping late data point at timestamp: {}",
+                data.getTimestamp());
             return Flux.empty();
         }
-        
+
         Set<Window> windows = windower.assign(data);
         if (windows == null || windows.isEmpty()) {
             return Flux.empty();
         }
-        
+
         return Flux.fromIterable(windows)
             .flatMap(window -> processWindow(window, data));
     }
 
-    private Flux<WindowedData> processWindow(Window window, DataPoint data) {
+    private Flux<WindowedData> processWindow(final Window window,
+                                             final DataPoint data) {
         if (window == null) {
             return Flux.empty();
         }
-        
+
         WindowKey key = window.getKey();
         long currentWatermark = watermark.getCurrent();
-        
+
         WindowContext context = windowContexts.computeIfAbsent(key, k -> {
-            WindowContext newContext = new WindowContext(key, window);
-            WindowState restoredState = repository.load(key);
+            WindowContext newContext = new WindowContext(k, window);
+            WindowState restoredState = repository.load(k);
             if (restoredState != null) {
                 for (DataPoint dp : restoredState.getDataPoints()) {
                     newContext.addDataPoint(dp);
@@ -286,44 +327,47 @@ public class WindowEngineApp implements IWindowEngine {
             }
             return newContext;
         });
-        
+
         synchronized (context) {
             if (!containsDataPoint(context, data)) {
                 context.addDataPoint(data);
             }
         }
-        
+
         if (windower.shouldTrigger(window, currentWatermark)) {
             return triggerWindow(key, context);
         }
-        
+
         return Flux.empty();
     }
 
-    private boolean containsDataPoint(WindowContext context, DataPoint data) {
+    private boolean containsDataPoint(final WindowContext context,
+                                      final DataPoint data) {
         return context.getDataPoints().stream()
-            .anyMatch(dp -> dp.getTimestamp() == data.getTimestamp() 
+            .anyMatch(dp -> dp.getTimestamp() == data.getTimestamp()
                 && dp.getAttributes().equals(data.getAttributes()));
     }
 
-    private boolean shouldTriggerWindow(WindowContext context, long currentWatermark) {
+    private boolean shouldTriggerWindow(final WindowContext context,
+                                        final long currentWatermark) {
         return windower.shouldTrigger(context.getWindow(), currentWatermark);
     }
 
-    private Flux<WindowedData> triggerWindow(WindowKey key, WindowContext context) {
+    private Flux<WindowedData> triggerWindow(final WindowKey key,
+                                             final WindowContext context) {
         return Mono.fromCallable(() -> {
             synchronized (context) {
                 if (context.isEmpty()) {
                     return null;
                 }
-                
+
                 WindowedData windowedData = context.emitAndReset();
-                
+
                 repository.delete(key);
-                
-                log.debug("Triggered window {} with {} data points", 
+
+                LOG.debug("Triggered window {} with {} data points",
                     key, windowedData.getDataPoints().size());
-                
+
                 return windowedData;
             }
         })
@@ -332,12 +376,14 @@ public class WindowEngineApp implements IWindowEngine {
                 return exporter.export(windowedData)
                     .doOnSuccess(success -> {
                         if (success) {
-                            log.debug("Successfully exported window {} using {}", key, exporter.getName());
+                            LOG.debug("Exported window {} via {}",
+                                key, exporter.getName());
                         } else {
-                            log.warn("Failed to export window {} using {}", key, exporter.getName());
+                            LOG.warn("Failed export window {} via {}",
+                                key, exporter.getName());
                         }
                     })
-                    .doOnError(e -> log.error("Error exporting window {}", key, e))
+                    .doOnError(e -> LOG.error("Export error: {}", key, e))
                     .thenReturn(windowedData)
                     .onErrorResume(e -> Mono.just(windowedData));
             }
@@ -349,50 +395,53 @@ public class WindowEngineApp implements IWindowEngine {
     }
 
     private void persistAllWindowStates() {
-        for (Map.Entry<WindowKey, WindowContext> entry : windowContexts.entrySet()) {
+        for (Map.Entry<WindowKey, WindowContext> entry
+            : windowContexts.entrySet()) {
             try {
                 WindowContext context = entry.getValue();
                 synchronized (context) {
                     if (!context.isEmpty()) {
                         WindowState state = context.toState();
                         repository.save(entry.getKey(), state);
-                        log.debug("Persisted state for window {}", entry.getKey());
+                        LOG.debug("Persisted state for window {}",
+                            entry.getKey());
                     }
                 }
             } catch (Exception e) {
-                log.error("Failed to persist window state for key {}", entry.getKey(), e);
+                LOG.error("Failed to persist window state for key {}",
+                    entry.getKey(), e);
             }
         }
     }
 
     private void restoreWindowStates() {
         try {
-            log.info("Window state restoration is handled on-demand per window");
+            LOG.info("Window state restoration is handled on-demand");
         } catch (Exception e) {
-            log.warn("Failed to restore window states", e);
+            LOG.warn("Failed to restore window states", e);
         }
     }
 
     private void emitAndClearAllWindows() {
-        for (Map.Entry<WindowKey, WindowContext> entry : windowContexts.entrySet()) {
+        for (Map.Entry<WindowKey, WindowContext> entry
+            : windowContexts.entrySet()) {
             try {
                 WindowContext context = entry.getValue();
                 synchronized (context) {
                     if (!context.isEmpty()) {
-                        WindowedData windowedData = context.emitAndReset();
-                        log.debug("Emitted window {} during shutdown", entry.getKey());
+                        context.emitAndReset();
+                        LOG.debug("Emitted window {} during shutdown",
+                            entry.getKey());
                     }
                 }
             } catch (Exception e) {
-                log.error("Failed to emit window {} during shutdown", entry.getKey(), e);
+                LOG.error("Failed to emit window {} during shutdown",
+                    entry.getKey(), e);
             }
         }
         windowContexts.clear();
     }
 
-    /**
-     * Schedules periodic cleanup of stale windows.
-     */
     private void schedulePeriodicCleanup() {
         cleanupScheduler.scheduleAtFixedRate(
             this::cleanupStaleWindows,
@@ -400,40 +449,68 @@ public class WindowEngineApp implements IWindowEngine {
             CLEANUP_INTERVAL_MINUTES,
             TimeUnit.MINUTES
         );
-        log.debug("Scheduled stale window cleanup every {} minutes", CLEANUP_INTERVAL_MINUTES);
+        LOG.debug("Scheduled stale window cleanup every {} minutes",
+            CLEANUP_INTERVAL_MINUTES);
     }
 
-    /**
-     * Cleans up stale windows that have been inactive for too long.
-     * 
-     * <p>Stale windows are defined as windows that have not been updated
-     * in the last MAX_INACTIVE_MINUTES. This prevents memory leaks from
-     * windows that never trigger.</p>
-     */
     private void cleanupStaleWindows() {
         if (isShutdown.get()) {
             return;
         }
-        
-        long threshold = System.currentTimeMillis() - TimeUnit.MINUTES.toMillis(MAX_INACTIVE_MINUTES);
+
+        long threshold = System.currentTimeMillis()
+            - TimeUnit.MINUTES.toMillis(MAX_INACTIVE_MINUTES);
         int beforeSize = windowContexts.size();
-        
+
         windowContexts.entrySet().removeIf(entry -> {
             WindowContext ctx = entry.getValue();
             synchronized (ctx) {
                 boolean isStale = ctx.getLastUpdate() < threshold;
                 if (isStale) {
-                    log.debug("Removing stale window: {} (lastUpdate: {})", 
+                    LOG.debug("Removing stale window: {} (lastUpdate: {})",
                         entry.getKey(), ctx.getLastUpdate());
                     repository.delete(entry.getKey());
                 }
                 return isStale;
             }
         });
-        
+
         int afterSize = windowContexts.size();
         if (beforeSize != afterSize) {
-            log.info("Cleaned up {} stale windows, active: {}", beforeSize - afterSize, afterSize);
+            LOG.info("Cleaned up {} stale windows, active: {}",
+                beforeSize - afterSize, afterSize);
+        }
+    }
+
+    /**
+     * In-memory implementation of IWindowRepository for processor chain mode.
+     */
+    private static final class InMemoryWindowRepository
+        implements IWindowRepository {
+
+        /** Storage for window states. */
+        private final ConcurrentHashMap<WindowKey, WindowState> storage;
+
+        /**
+         * Constructs an empty in-memory repository.
+         */
+        InMemoryWindowRepository() {
+            this.storage = new ConcurrentHashMap<>();
+        }
+
+        @Override
+        public void save(final WindowKey key, final WindowState state) {
+            storage.put(key, state);
+        }
+
+        @Override
+        public WindowState load(final WindowKey key) {
+            return storage.get(key);
+        }
+
+        @Override
+        public void delete(final WindowKey key) {
+            storage.remove(key);
         }
     }
 }
