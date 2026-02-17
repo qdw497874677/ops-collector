@@ -29,7 +29,8 @@ import static io.opentelemetry.proto.trace.v1.ResourceSpans.newBuilder;
 
 public final class GrpcReceiverAdapter {
 
-    private static final Logger logger = LoggerFactory.getLogger(GrpcReceiverAdapter.class);
+    private static final Logger logger = 
+        LoggerFactory.getLogger(GrpcReceiverAdapter.class);
     private static final int DEFAULT_BUFFER_SIZE = 10000;
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
@@ -41,7 +42,10 @@ public final class GrpcReceiverAdapter {
     private volatile boolean started = false;
     private Disposable processingDisposable;
 
-    public GrpcReceiverAdapter(int port, IWindowEngine windowEngine, IWAL receiveWal) {
+    public GrpcReceiverAdapter(
+            final int port, 
+            final IWindowEngine windowEngine, 
+            final IWAL receiveWal) {
         if (windowEngine == null) {
             throw new NullPointerException("windowEngine cannot be null");
         }
@@ -51,7 +55,8 @@ public final class GrpcReceiverAdapter {
         this.port = port;
         this.windowEngine = windowEngine;
         this.receiveWal = receiveWal;
-        this.dataSink = Sinks.many().multicast().onBackpressureBuffer(DEFAULT_BUFFER_SIZE);
+        this.dataSink = 
+            Sinks.many().multicast().onBackpressureBuffer(DEFAULT_BUFFER_SIZE);
     }
 
     public void start() throws IOException {
@@ -70,15 +75,18 @@ public final class GrpcReceiverAdapter {
         processingDisposable = dataSink.asFlux()
             .flatMap(dataPoint -> {
                 try {
-                    byte[] serialized = OBJECT_MAPPER.writeValueAsBytes(dataPoint);
+                    byte[] serialized = 
+                        OBJECT_MAPPER.writeValueAsBytes(dataPoint);
                     return Mono.fromFuture(receiveWal.append(serialized))
                         .thenReturn(dataPoint)
                         .onErrorResume(e -> {
-                            logger.error("Failed to write to WAL: {}", e.getMessage());
+                            logger.error("Failed to write to WAL: {}", 
+                                e.getMessage());
                             return Mono.empty();
                         });
                 } catch (Exception e) {
-                    logger.error("Failed to serialize DataPoint: {}", e.getMessage());
+                    logger.error("Failed to serialize DataPoint: {}", 
+                        e.getMessage());
                     return Mono.empty();
                 }
             })
@@ -106,7 +114,8 @@ public final class GrpcReceiverAdapter {
 
     public Flux<DataPoint> getDataStream() {
         if (!started) {
-            throw new IllegalStateException("Server not started. Call start() first.");
+            throw new IllegalStateException(
+                "Server not started. Call start() first.");
         }
         return dataSink.asFlux();
     }
@@ -123,8 +132,9 @@ public final class GrpcReceiverAdapter {
 
         if (server != null) {
             server.shutdown();
-            if (!server.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)) {
-                logger.warn("Server did not terminate gracefully, forcing shutdown");
+            if (!server.awaitTermination(
+                    5, java.util.concurrent.TimeUnit.SECONDS)) {
+                logger.warn("Server did not terminate, forcing shutdown");
                 server.shutdownNow();
             }
         }
@@ -134,12 +144,16 @@ public final class GrpcReceiverAdapter {
         logger.info("gRPC server stopped");
     }
 
-    List<DataPoint> convertResourceSpans(ExportTraceServiceRequest request) {
+    List<DataPoint> convertResourceSpans(
+            final ExportTraceServiceRequest request) {
         List<DataPoint> dataPoints = new ArrayList<>();
 
-        for (io.opentelemetry.proto.trace.v1.ResourceSpans resourceSpans : request.getResourceSpansList()) {
-            for (io.opentelemetry.proto.trace.v1.ScopeSpans scopeSpans : resourceSpans.getScopeSpansList()) {
-                for (io.opentelemetry.proto.trace.v1.Span span : scopeSpans.getSpansList()) {
+        for (io.opentelemetry.proto.trace.v1.ResourceSpans rs : 
+                request.getResourceSpansList()) {
+            for (io.opentelemetry.proto.trace.v1.ScopeSpans scopeSpans : 
+                    rs.getScopeSpansList()) {
+                for (io.opentelemetry.proto.trace.v1.Span span : 
+                        scopeSpans.getSpansList()) {
                     if (span.getTraceId().isEmpty()) {
                         logger.warn("Skipping span without trace_id");
                         continue;
@@ -147,13 +161,15 @@ public final class GrpcReceiverAdapter {
 
                     Map<String, String> attributes = new ConcurrentHashMap<>();
                     
-                    if (resourceSpans.hasResource()) {
-                        for (io.opentelemetry.proto.common.v1.KeyValue kv : resourceSpans.getResource().getAttributesList()) {
+                    if (rs.hasResource()) {
+                        for (io.opentelemetry.proto.common.v1.KeyValue kv : 
+                                rs.getResource().getAttributesList()) {
                             addAttribute(attributes, kv);
                         }
                     }
                     
-                    for (io.opentelemetry.proto.common.v1.KeyValue kv : span.getAttributesList()) {
+                    for (io.opentelemetry.proto.common.v1.KeyValue kv : 
+                            span.getAttributesList()) {
                         addAttribute(attributes, kv);
                     }
 
@@ -171,20 +187,24 @@ public final class GrpcReceiverAdapter {
         return dataPoints;
     }
 
-    private void addAttribute(Map<String, String> attributes, io.opentelemetry.proto.common.v1.KeyValue kv) {
+    private void addAttribute(final Map<String, String> attributes, 
+            final io.opentelemetry.proto.common.v1.KeyValue kv) {
         String key = kv.getKey();
         switch (kv.getValue().getValueCase()) {
             case STRING_VALUE:
                 attributes.put(key, kv.getValue().getStringValue());
                 break;
             case INT_VALUE:
-                attributes.put(key, String.valueOf(kv.getValue().getIntValue()));
+                attributes.put(key, 
+                    String.valueOf(kv.getValue().getIntValue()));
                 break;
             case DOUBLE_VALUE:
-                attributes.put(key, String.valueOf(kv.getValue().getDoubleValue()));
+                attributes.put(key, 
+                    String.valueOf(kv.getValue().getDoubleValue()));
                 break;
             case BOOL_VALUE:
-                attributes.put(key, String.valueOf(kv.getValue().getBoolValue()));
+                attributes.put(key, 
+                    String.valueOf(kv.getValue().getBoolValue()));
                 break;
             case ARRAY_VALUE:
                 attributes.put(key, kv.getValue().getArrayValue().toString());
@@ -200,13 +220,15 @@ public final class GrpcReceiverAdapter {
         }
     }
 
-    private class TraceServiceImpl extends TraceServiceGrpc.TraceServiceImplBase {
+    private final class TraceServiceImpl 
+            extends TraceServiceGrpc.TraceServiceImplBase {
 
         @Override
-        public void export(ExportTraceServiceRequest request, 
-                          StreamObserver<ExportTraceServiceResponse> responseObserver) {
+        public void export(final ExportTraceServiceRequest request, 
+                final StreamObserver<ExportTraceServiceResponse> observer) {
             try {
-                logger.debug("Received OTLP export request with {} resource spans", 
+                logger.debug(
+                    "Received OTLP export request with {} resource spans", 
                     request.getResourceSpansCount());
 
                 List<DataPoint> dataPoints = convertResourceSpans(request);
@@ -214,24 +236,25 @@ public final class GrpcReceiverAdapter {
                 for (DataPoint dataPoint : dataPoints) {
                     Sinks.EmitResult result = dataSink.tryEmitNext(dataPoint);
                     if (result == Sinks.EmitResult.FAIL_OVERFLOW) {
-                        logger.warn("Sink buffer overflow, dropping data point");
+                        logger.warn("Sink buffer overflow, dropping data");
                     } else if (result == Sinks.EmitResult.FAIL_CANCELLED) {
-                        logger.warn("Sink cancelled, unable to emit data point");
+                        logger.warn("Sink cancelled, unable to emit data");
                     }
                 }
 
-                ExportTraceServiceResponse response = ExportTraceServiceResponse.newBuilder()
-                    .build();
+                ExportTraceServiceResponse response = 
+                    ExportTraceServiceResponse.newBuilder().build();
 
-                responseObserver.onNext(response);
-                responseObserver.onCompleted();
+                observer.onNext(response);
+                observer.onCompleted();
                 
                 logger.debug("Processed {} data points", dataPoints.size());
 
             } catch (Exception e) {
                 logger.error("Error processing OTLP export request", e);
-                responseObserver.onError(io.grpc.Status.INTERNAL
-                    .withDescription("Failed to process export request: " + e.getMessage())
+                observer.onError(io.grpc.Status.INTERNAL
+                    .withDescription(
+                        "Failed to process: " + e.getMessage())
                     .asRuntimeException());
             }
         }
