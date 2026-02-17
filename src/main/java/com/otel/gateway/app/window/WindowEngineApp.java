@@ -481,6 +481,7 @@ public final class WindowEngineApp implements IWindowEngine {
                     LOG.debug("Removing stale window: {} (lastUpdate: {})",
                         entry.getKey(), ctx.getLastUpdate());
                     repository.delete(entry.getKey());
+                    windowDeduplication.remove(entry.getKey());
                 }
                 return isStale;
             }
