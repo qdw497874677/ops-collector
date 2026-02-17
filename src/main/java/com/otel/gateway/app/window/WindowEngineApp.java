@@ -85,6 +85,9 @@ public final class WindowEngineApp implements IWindowEngine {
     /** Active window contexts indexed by key. */
     private final ConcurrentHashMap<WindowKey, WindowContext> windowContexts;
 
+    /** 窗口去重集合，用于O(1)查重. */
+    private final ConcurrentHashMap<WindowKey, Set<String>> windowDeduplication;
+
     /** Shutdown flag. */
     private final AtomicBoolean isShutdown;
 
@@ -111,6 +114,7 @@ public final class WindowEngineApp implements IWindowEngine {
         this.exporter = null;
         this.processor = null;
         this.windowContexts = new ConcurrentHashMap<>();
+        this.windowDeduplication = new ConcurrentHashMap<>();
         this.isShutdown = new AtomicBoolean(false);
         this.cleanupScheduler = new ScheduledThreadPoolExecutor(1);
 
@@ -151,6 +155,7 @@ public final class WindowEngineApp implements IWindowEngine {
         this.processor = proc;
         this.processorChain = null;
         this.windowContexts = new ConcurrentHashMap<>();
+        this.windowDeduplication = new ConcurrentHashMap<>();
         this.isShutdown = new AtomicBoolean(false);
         this.cleanupScheduler = new ScheduledThreadPoolExecutor(1);
 
@@ -329,7 +334,7 @@ public final class WindowEngineApp implements IWindowEngine {
         });
 
         synchronized (context) {
-            if (!containsDataPoint(context, data)) {
+            if (!containsDataPoint(context, data, key)) {
                 context.addDataPoint(data);
             }
         }
@@ -342,10 +347,13 @@ public final class WindowEngineApp implements IWindowEngine {
     }
 
     private boolean containsDataPoint(final WindowContext context,
-                                      final DataPoint data) {
-        return context.getDataPoints().stream()
-            .anyMatch(dp -> dp.getTimestamp() == data.getTimestamp()
-                && dp.getAttributes().equals(data.getAttributes()));
+                                      final DataPoint data,
+                                      final WindowKey key) {
+        final String dedupKey = data.getTimestamp() + ":"
+            + data.getAttributes().hashCode();
+        final Set<String> dedupSet = windowDeduplication.computeIfAbsent(
+            key, k -> ConcurrentHashMap.newKeySet());
+        return !dedupSet.add(dedupKey);
     }
 
     private boolean shouldTriggerWindow(final WindowContext context,
@@ -389,7 +397,10 @@ public final class WindowEngineApp implements IWindowEngine {
             }
             return Mono.just(windowedData);
         })
-        .doOnNext(wd -> windowContexts.remove(key))
+        .doOnNext(wd -> {
+                windowContexts.remove(key);
+                windowDeduplication.remove(key);
+            })
         .flux()
         .filter(wd -> wd != null);
     }
