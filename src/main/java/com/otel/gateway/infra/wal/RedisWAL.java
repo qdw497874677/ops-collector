@@ -48,6 +48,18 @@ public class RedisWAL implements IWAL {
     /** BRPOP timeout in seconds. */
     private static final int BRPOP_TIMEOUT_SECONDS = 5;
 
+    /** Connection pool max total connections. */
+    private static final int POOL_MAX_TOTAL = 16;
+
+    /** Connection pool max idle connections. */
+    private static final int POOL_MAX_IDLE = 8;
+
+    /** Connection pool min idle connections. */
+    private static final int POOL_MIN_IDLE = 2;
+
+    /** Executor shutdown timeout in seconds. */
+    private static final int TERMINATION_TIMEOUT_SECONDS = 5;
+
     /** Lettuce Redis client. */
     private final RedisClient redisClient;
 
@@ -80,12 +92,12 @@ public class RedisWAL implements IWAL {
     /**
      * Creates a RedisWAL instance.
      *
-     * @param redisClient Lettuce Redis client
-     * @param config WAL configuration
+     * @param client Lettuce Redis client
+     * @param configuration WAL configuration
      */
-    public RedisWAL(final RedisClient redisClient, final WALConfig config) {
-        this.redisClient = redisClient;
-        this.config = config;
+    public RedisWAL(final RedisClient client, final WALConfig configuration) {
+        this.redisClient = client;
+        this.config = configuration;
         RedisCodec<String, byte[]> codec = new RedisCodec<String, byte[]>() {
             private final StringCodec stringCodec = StringCodec.UTF8;
             private final ByteArrayCodec byteArrayCodec =
@@ -116,9 +128,9 @@ public class RedisWAL implements IWAL {
         this.connection = redisClient.connect(codec);
 
         this.poolConfig = new GenericObjectPoolConfig<>();
-        this.poolConfig.setMaxTotal(16);
-        this.poolConfig.setMaxIdle(8);
-        this.poolConfig.setMinIdle(2);
+        this.poolConfig.setMaxTotal(POOL_MAX_TOTAL);
+        this.poolConfig.setMaxIdle(POOL_MAX_IDLE);
+        this.poolConfig.setMinIdle(POOL_MIN_IDLE);
         this.poolConfig.setTestOnBorrow(true);
         this.poolConfig.setTestWhileIdle(true);
 
@@ -483,7 +495,7 @@ public class RedisWAL implements IWAL {
                 partitionConsumerExecutor.shutdown();
                 try {
                     if (!partitionConsumerExecutor.awaitTermination(
-                            5, TimeUnit.SECONDS)) {
+                            TERMINATION_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                         partitionConsumerExecutor.shutdownNow();
                     }
                 } catch (InterruptedException e) {
