@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import reactor.core.publisher.Mono;
 
 /**
  * Connector that transforms Window (containing trace spans) to MetricsBatch.
@@ -38,10 +37,10 @@ public final class SpanToMetricConnector
     }
 
     @Override
-    public Mono<MetricsBatch> connect(final Window input) {
+    public MetricsBatch connect(final Window input) {
         if (input == null || input.getDataPoints().isEmpty()) {
             LOGGER.debug("Empty or null window, returning empty batch");
-            return Mono.just(MetricsBatch.empty());
+            return MetricsBatch.empty();
         }
 
         LOGGER.debug("Processing window with {} data points",
@@ -133,7 +132,7 @@ public final class SpanToMetricConnector
         LOGGER.debug("Generated {} metrics from {} spans",
                 batch.size(), count);
 
-        return Mono.just(batch);
+        return batch;
     }
 
     private Map<String, String> extractCommonAttributes(

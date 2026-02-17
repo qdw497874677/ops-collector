@@ -17,7 +17,6 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import reactor.test.StepVerifier;
 
 class SpanToMetricConnectorTest {
 
@@ -44,22 +43,15 @@ class SpanToMetricConnectorTest {
     @DisplayName("connect() with empty window should return empty MetricsBatch")
     void connectWithEmptyWindowShouldReturnEmptyMetricsBatch() {
         Window emptyWindow = new Window(new WindowKey("test-service"), System.currentTimeMillis(), Collections.emptyList());
-
-        StepVerifier.create(connector.connect(emptyWindow))
-                .assertNext(batch -> {
-                    assertTrue(batch.isEmpty());
-                })
-                .verifyComplete();
+        MetricsBatch batch = connector.connect(emptyWindow);
+        assertTrue(batch.isEmpty());
     }
 
     @Test
     @DisplayName("connect() with null window should return empty MetricsBatch")
     void connectWithNullWindowShouldReturnEmptyMetricsBatch() {
-        StepVerifier.create(connector.connect(null))
-                .assertNext(batch -> {
-                    assertTrue(batch.isEmpty());
-                })
-                .verifyComplete();
+        MetricsBatch batch = connector.connect(null);
+        assertTrue(batch.isEmpty());
     }
 
     @Test
@@ -73,38 +65,35 @@ class SpanToMetricConnectorTest {
                 .build();
         Window window = createWindowWithPoints(Collections.singletonList(dp));
 
-        StepVerifier.create(connector.connect(window))
-                .assertNext(batch -> {
-                    assertEquals(5, batch.size());
-                    
-                    List<MetricData> metrics = batch.getMetrics();
-                    
-                    MetricData countMetric = findMetricByName(metrics, "span.count");
-                    assertNotNull(countMetric);
-                    assertEquals(MetricData.Type.COUNTER, countMetric.getType());
-                    assertEquals(1.0, countMetric.getValue());
+        MetricsBatch batch = connector.connect(window);
+        assertEquals(5, batch.size());
 
-                    MetricData minLatency = findMetricByName(metrics, "span.latency.min");
-                    assertNotNull(minLatency);
-                    assertEquals(MetricData.Type.GAUGE, minLatency.getType());
-                    assertEquals(100.0, minLatency.getValue());
+        List<MetricData> metrics = batch.getMetrics();
 
-                    MetricData maxLatency = findMetricByName(metrics, "span.latency.max");
-                    assertNotNull(maxLatency);
-                    assertEquals(MetricData.Type.GAUGE, maxLatency.getType());
-                    assertEquals(100.0, maxLatency.getValue());
+        MetricData countMetric = findMetricByName(metrics, "span.count");
+        assertNotNull(countMetric);
+        assertEquals(MetricData.Type.COUNTER, countMetric.getType());
+        assertEquals(1.0, countMetric.getValue());
 
-                    MetricData avgLatency = findMetricByName(metrics, "span.latency.avg");
-                    assertNotNull(avgLatency);
-                    assertEquals(MetricData.Type.GAUGE, avgLatency.getType());
-                    assertEquals(100.0, avgLatency.getValue());
+        MetricData minLatency = findMetricByName(metrics, "span.latency.min");
+        assertNotNull(minLatency);
+        assertEquals(MetricData.Type.GAUGE, minLatency.getType());
+        assertEquals(100.0, minLatency.getValue());
 
-                    MetricData rangeLatency = findMetricByName(metrics, "span.latency.range");
-                    assertNotNull(rangeLatency);
-                    assertEquals(MetricData.Type.GAUGE, rangeLatency.getType());
-                    assertEquals(0.0, rangeLatency.getValue());
-                })
-                .verifyComplete();
+        MetricData maxLatency = findMetricByName(metrics, "span.latency.max");
+        assertNotNull(maxLatency);
+        assertEquals(MetricData.Type.GAUGE, maxLatency.getType());
+        assertEquals(100.0, maxLatency.getValue());
+
+        MetricData avgLatency = findMetricByName(metrics, "span.latency.avg");
+        assertNotNull(avgLatency);
+        assertEquals(MetricData.Type.GAUGE, avgLatency.getType());
+        assertEquals(100.0, avgLatency.getValue());
+
+        MetricData rangeLatency = findMetricByName(metrics, "span.latency.range");
+        assertNotNull(rangeLatency);
+        assertEquals(MetricData.Type.GAUGE, rangeLatency.getType());
+        assertEquals(0.0, rangeLatency.getValue());
     }
 
     @Test
@@ -133,33 +122,30 @@ class SpanToMetricConnectorTest {
 
         Window window = createWindowWithPoints(Arrays.asList(dp1, dp2, dp3));
 
-        StepVerifier.create(connector.connect(window))
-                .assertNext(batch -> {
-                    assertEquals(5, batch.size());
+        MetricsBatch batch = connector.connect(window);
+        assertEquals(5, batch.size());
 
-                    List<MetricData> metrics = batch.getMetrics();
+        List<MetricData> metrics = batch.getMetrics();
 
-                    MetricData countMetric = findMetricByName(metrics, "span.count");
-                    assertNotNull(countMetric);
-                    assertEquals(3.0, countMetric.getValue());
+        MetricData countMetric = findMetricByName(metrics, "span.count");
+        assertNotNull(countMetric);
+        assertEquals(3.0, countMetric.getValue());
 
-                    MetricData minLatency = findMetricByName(metrics, "span.latency.min");
-                    assertNotNull(minLatency);
-                    assertEquals(50.0, minLatency.getValue());
+        MetricData minLatency = findMetricByName(metrics, "span.latency.min");
+        assertNotNull(minLatency);
+        assertEquals(50.0, minLatency.getValue());
 
-                    MetricData maxLatency = findMetricByName(metrics, "span.latency.max");
-                    assertNotNull(maxLatency);
-                    assertEquals(150.0, maxLatency.getValue());
+        MetricData maxLatency = findMetricByName(metrics, "span.latency.max");
+        assertNotNull(maxLatency);
+        assertEquals(150.0, maxLatency.getValue());
 
-                    MetricData avgLatency = findMetricByName(metrics, "span.latency.avg");
-                    assertNotNull(avgLatency);
-                    assertEquals(100.0, avgLatency.getValue());
+        MetricData avgLatency = findMetricByName(metrics, "span.latency.avg");
+        assertNotNull(avgLatency);
+        assertEquals(100.0, avgLatency.getValue());
 
-                    MetricData rangeLatency = findMetricByName(metrics, "span.latency.range");
-                    assertNotNull(rangeLatency);
-                    assertEquals(100.0, rangeLatency.getValue());
-                })
-                .verifyComplete();
+        MetricData rangeLatency = findMetricByName(metrics, "span.latency.range");
+        assertNotNull(rangeLatency);
+        assertEquals(100.0, rangeLatency.getValue());
     }
 
     @Test
@@ -171,15 +157,12 @@ class SpanToMetricConnectorTest {
                 .build();
         Window window = createWindowWithPoints(Collections.singletonList(dp));
 
-        StepVerifier.create(connector.connect(window))
-                .assertNext(batch -> {
-                    assertEquals(5, batch.size());
-                    
-                    MetricData countMetric = findMetricByName(batch.getMetrics(), "span.count");
-                    assertNotNull(countMetric);
-                    assertEquals(1.0, countMetric.getValue());
-                })
-                .verifyComplete();
+        MetricsBatch batch = connector.connect(window);
+        assertEquals(5, batch.size());
+
+        MetricData countMetric = findMetricByName(batch.getMetrics(), "span.count");
+        assertNotNull(countMetric);
+        assertEquals(1.0, countMetric.getValue());
     }
 
     @Test
@@ -194,13 +177,10 @@ class SpanToMetricConnectorTest {
                 .build();
         Window window = createWindowWithPoints(Collections.singletonList(dp));
 
-        StepVerifier.create(connector.connect(window))
-                .assertNext(batch -> {
-                    MetricData countMetric = findMetricByName(batch.getMetrics(), "span.count");
-                    assertNotNull(countMetric);
-                    assertEquals("test-service", countMetric.getAttributes().get("service.name"));
-                })
-                .verifyComplete();
+        MetricsBatch batch = connector.connect(window);
+        MetricData countMetric = findMetricByName(batch.getMetrics(), "span.count");
+        assertNotNull(countMetric);
+        assertEquals("test-service", countMetric.getAttributes().get("service.name"));
     }
 
     @Test

@@ -5,8 +5,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.otel.gateway.domain.model.SignalType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import reactor.core.publisher.Mono;
-import reactor.test.StepVerifier;
 
 class IConnectorTest {
 
@@ -25,14 +23,11 @@ class IConnectorTest {
     }
 
     @Test
-    @DisplayName("connect() should return Mono with transformed output")
-    void connectShouldReturnMonoWithTransformedOutput() {
+    @DisplayName("connect() should transform input to output")
+    void connectShouldTransformInputToOutput() {
         IConnector<String, Integer> connector = new TestConnector();
-        Mono<Integer> result = connector.connect("test");
-
-        StepVerifier.create(result)
-                .expectNext("test".length())
-                .verifyComplete();
+        Integer result = connector.connect("test");
+        assertEquals(4, result);
     }
 
     @Test
@@ -53,11 +48,8 @@ class IConnectorTest {
     @DisplayName("connect() should handle null input gracefully")
     void connectShouldHandleNullInputGracefully() {
         IConnector<String, Integer> connector = new NullHandlingConnector();
-        Mono<Integer> result = connector.connect(null);
-
-        StepVerifier.create(result)
-                .expectNext(0)
-                .verifyComplete();
+        Integer result = connector.connect(null);
+        assertEquals(0, result);
     }
 
     private static class TestConnector implements IConnector<String, Integer> {
@@ -72,8 +64,8 @@ class IConnectorTest {
         }
 
         @Override
-        public Mono<Integer> connect(String input) {
-            return Mono.just(input.length());
+        public Integer connect(String input) {
+            return input.length();
         }
     }
 
@@ -89,11 +81,11 @@ class IConnectorTest {
         }
 
         @Override
-        public Mono<Integer> connect(String input) {
+        public Integer connect(String input) {
             if (input == null) {
-                return Mono.just(0);
+                return 0;
             }
-            return Mono.just(input.length());
+            return input.length();
         }
     }
 }
