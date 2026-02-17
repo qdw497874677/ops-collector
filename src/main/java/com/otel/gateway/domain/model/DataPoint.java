@@ -32,14 +32,6 @@ public final class DataPoint {
     public byte[] getTraceData() {
         return Arrays.copyOf(this.traceData, this.traceData.length);
     }
-
-    /**
-     * Get a safe copy of trace data.
-     * Use this when you need to modify the returned array.
-     */
-    public byte[] getTraceDataCopy() {
-        return this.traceData.clone();
-    }
     
     public static Builder builder() {
         return new Builder();
