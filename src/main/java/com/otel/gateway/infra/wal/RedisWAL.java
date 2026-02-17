@@ -284,13 +284,23 @@ public class RedisWAL implements IWAL {
      * @return Always returns an empty list
      */
     @Override
-    public CompletableFuture<List<Record>> read(Position position, int limit) {
+    public CompletableFuture<List<Record>> read(
+            final Position position, final int limit) {
         return CompletableFuture.supplyAsync(() -> {
-            logger.warn("Position-based reading not supported in Redis List WAL. " +
-                       "Use RedisReliableWAL for reliable consumption. " +
-                       "position={}, limit={}", position, limit);
-            return List.of();
-        }, config.getExecutor());
+            if (closed) {
+                throw new IllegalStateException("WAL is closed");
+            }
+            try (StatefulRedisConnection<String, byte[]> conn =
+                         connectionPool.borrowObject()) {
+                logger.warn("Position-based reading not supported in Redis List WAL. "
+                           + "Use RedisReliableWAL for reliable consumption. "
+                           + "position={}, limit={}", position, limit);
+                return List.<Record>of();
+            } catch (Exception e) {
+                logger.error("Failed to read from WAL", e);
+                throw new RuntimeException("Failed to read from WAL", e);
+            }
+        }, getExecutor());
     }
 
     /**
@@ -324,11 +334,11 @@ public class RedisWAL implements IWAL {
      * @throws RuntimeException 如果保存失败
      */
     @Override
-    public CompletableFuture<Void> saveState(String key, byte[] state) {
+    public CompletableFuture<Void> saveState(final String key, final byte[] state) {
         return CompletableFuture.runAsync(() -> {
-            try (StatefulRedisConnection<byte[], byte[]> conn =
-                         redisClient.connect(ByteArrayCodec.INSTANCE)) {
-                byte[] stateKey = ("wal:state:" + key).getBytes();
+            try (StatefulRedisConnection<String, byte[]> conn =
+                         connectionPool.borrowObject()) {
+                String stateKey = "wal:state:" + key;
                 conn.sync().set(stateKey, state);
             } catch (Exception e) {
                 logger.error("Failed to save state: {}", key, e);
@@ -345,11 +355,11 @@ public class RedisWAL implements IWAL {
      * @throws RuntimeException 如果加载失败
      */
     @Override
-    public CompletableFuture<byte[]> loadState(String key) {
+    public CompletableFuture<byte[]> loadState(final String key) {
         return CompletableFuture.supplyAsync(() -> {
-            try (StatefulRedisConnection<byte[], byte[]> conn =
-                         redisClient.connect(ByteArrayCodec.INSTANCE)) {
-                byte[] stateKey = ("wal:state:" + key).getBytes();
+            try (StatefulRedisConnection<String, byte[]> conn =
+                         connectionPool.borrowObject()) {
+                String stateKey = "wal:state:" + key;
                 return conn.sync().get(stateKey);
             } catch (Exception e) {
                 logger.error("Failed to load state: {}", key, e);
@@ -369,11 +379,11 @@ public class RedisWAL implements IWAL {
     @Override
     public CompletableFuture<Long> getUsedSize() {
         return CompletableFuture.supplyAsync(() -> {
-            try (StatefulRedisConnection<byte[], byte[]> conn =
-                         redisClient.connect(ByteArrayCodec.INSTANCE)) {
+            try (StatefulRedisConnection<String, byte[]> conn =
+                         connectionPool.borrowObject()) {
                 long total = 0;
                 for (int i = 0; i < config.getPartitionCount(); i++) {
-                    byte[] partitionKey = (config.getKeyPrefix() + ":" + i).getBytes();
+                    String partitionKey = config.getKeyPrefix() + ":" + i;
                     total += conn.sync().llen(partitionKey);
                 }
                 return total;
