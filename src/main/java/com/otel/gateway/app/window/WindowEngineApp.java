@@ -58,14 +58,14 @@ public final class WindowEngineApp implements IWindowEngine {
     private static final Logger LOG =
         LoggerFactory.getLogger(WindowEngineApp.class);
 
-    /** Cleanup interval in minutes. */
-    private static final long CLEANUP_INTERVAL_MINUTES = 1;
+    /** 清理任务执行间隔（分钟）. */
+    private static final long CLEANUP_INTERVAL_MINUTES = 1L;
 
-    /** Maximum inactive time before window is considered stale. */
-    private static final long MAX_INACTIVE_MINUTES = 5;
+    /** 窗口最大不活跃时间（分钟）. */
+    private static final long MAX_INACTIVE_MINUTES = 5L;
 
-    /** Shutdown timeout in seconds. */
-    private static final long SHUTDOWN_TIMEOUT_SECONDS = 5;
+    /** 关闭等待超时时间（秒）. */
+    private static final long SHUTDOWN_TIMEOUT_SECONDS = 5L;
 
     /** Window assignment strategy. */
     private final IWindower windower;

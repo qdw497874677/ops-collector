@@ -54,7 +54,14 @@ public final class HttpReceiverAdapter {
 
     private static final Logger logger = LoggerFactory.getLogger(HttpReceiverAdapter.class);
     private static final ObjectMapper objectMapper = new ObjectMapper();
+    /** 默认缓冲区大小. */
     private static final int DEFAULT_BUFFER_SIZE = 10000;
+
+    /** HTTP成功状态码. */
+    private static final int HTTP_OK = 200;
+
+    /** HTTP错误请求状态码. */
+    private static final int HTTP_BAD_REQUEST = 400;
 
     private final int port;
     private final IWindowEngine windowEngine;
@@ -213,14 +220,14 @@ public final class HttpReceiverAdapter {
                     logger.debug("Processed {} data points", dataPoints.size());
 
                     String responseBody = "{\"partialSuccess\":{}}";
-                    return response.status(200)
+                    return response.status(HTTP_OK)
                         .header("Content-Type", "application/json")
                         .sendString(Mono.just(responseBody))
                         .then();
 
                 } catch (Exception e) {
                     logger.error("Error processing OTLP HTTP request", e);
-                    return response.status(400)
+                    return response.status(HTTP_BAD_REQUEST)
                         .header("Content-Type", "application/json")
                         .sendString(Mono.just("{\"error\":\"" + e.getMessage() + "\"}"))
                         .then();
