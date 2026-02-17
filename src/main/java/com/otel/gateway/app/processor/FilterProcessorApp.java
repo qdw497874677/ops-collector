@@ -51,7 +51,7 @@ import java.util.regex.Pattern;
  * @see Predicate
  * @see DataPoint
  */
-public class FilterProcessorApp implements IProcessor {
+public final class FilterProcessorApp implements IProcessor {
     
     private final Predicate<DataPoint> predicate;
     private final String attributeExpression;

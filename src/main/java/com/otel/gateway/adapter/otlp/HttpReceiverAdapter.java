@@ -50,7 +50,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>This adapter uses Project Reactor for non-blocking I/O and automatically
  * subscribes to window engine for processing.</p>
  */
-public class HttpReceiverAdapter {
+public final class HttpReceiverAdapter {
 
     private static final Logger logger = LoggerFactory.getLogger(HttpReceiverAdapter.class);
     private static final ObjectMapper objectMapper = new ObjectMapper();

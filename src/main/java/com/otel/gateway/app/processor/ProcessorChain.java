@@ -3,7 +3,7 @@ package com.otel.gateway.app.processor;
 import reactor.core.publisher.Mono;
 import java.util.List;
 
-public class ProcessorChain<T> implements IProcessor<T> {
+public final class ProcessorChain<T> implements IProcessor<T> {
 
     private final List<IProcessor<T>> processors;
 

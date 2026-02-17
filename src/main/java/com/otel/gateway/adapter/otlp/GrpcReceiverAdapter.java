@@ -27,7 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import static io.opentelemetry.proto.trace.v1.ResourceSpans.newBuilder;
 
-public class GrpcReceiverAdapter {
+public final class GrpcReceiverAdapter {
 
     private static final Logger logger = LoggerFactory.getLogger(GrpcReceiverAdapter.class);
     private static final int DEFAULT_BUFFER_SIZE = 10000;
