@@ -29,9 +29,9 @@ class FilterProcessorAppTest {
     }
 
     @Test
-    @DisplayName("Constructor should throw IllegalArgumentException for null predicate")
-    void testConstructorWithNullPredicate() {
-        assertThrows(IllegalArgumentException.class, () -> {
+    @DisplayName("Constructor should throw NullPointerException for null predicate")
+    void constructorShouldThrowNullPointerExceptionForNullPredicate() {
+        assertThrows(NullPointerException.class, () -> {
             new FilterProcessorApp((Predicate<DataPoint>) null);
         });
     }

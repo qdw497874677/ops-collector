@@ -206,14 +206,11 @@ public final class FilterProcessorApp implements IProcessor {
      * <p>使用指定的断言来过滤数据流。只有满足断言测试的数据点才会被传递。</p>
      *
      * @param predicate 用于测试每个数据点的断言，不能为 null
-     * @throws IllegalArgumentException 如果 predicate 为 null
+     * @throws NullPointerException 如果 predicate 为 null
      */
-    public FilterProcessorApp(Predicate<DataPoint> predicate) {
-        try {
-            this.predicate = Objects.requireNonNull(predicate, "Predicate cannot be null");
-        } catch (NullPointerException e) {
-            throw new IllegalArgumentException("Predicate cannot be null", e);
-        }
+    public FilterProcessorApp(final Predicate<DataPoint> predicate) {
+        this.predicate = Objects.requireNonNull(predicate,
+            "Predicate cannot be null");
         this.attributeExpression = "custom";
     }
 
