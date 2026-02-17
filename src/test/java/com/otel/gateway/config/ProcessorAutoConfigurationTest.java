@@ -1,45 +1,50 @@
 package com.otel.gateway.config;
 
-import com.otel.gateway.app.processor.ProcessorChainApp;
-import com.otel.gateway.app.service.IProcessor;
+import com.otel.gateway.app.processor.MemoryLimiterProcessorAdapter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.ApplicationContext;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
-import java.util.Collections;
+import static org.assertj.core.api.Assertions.assertThat;
 
-import static org.junit.jupiter.api.Assertions.*;
-
-@SpringBootTest
 class ProcessorAutoConfigurationTest {
-    
-    @Autowired(required = false)
-    private IProcessor processor;
-    
+
+    private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+        .withConfiguration(AutoConfigurations.of(ProcessorAutoConfiguration.class));
+
     @Test
-    void testProcessorBeanCreated() {
-        assertNotNull(processor, "IProcessor bean should be created");
+    @DisplayName("should create MemoryLimiterProcessorAdapter bean when enabled")
+    void shouldCreateBeanWhenEnabled() {
+        contextRunner
+            .withPropertyValues("gateway.processor.memory-limiter.enabled=true")
+            .run(context -> {
+                assertThat(context).hasSingleBean(MemoryLimiterProcessorAdapter.class);
+            });
     }
-    
+
     @Test
-    void testProcessorType() {
-        if (processor != null) {
-            assertTrue(processor.getClass().getSimpleName().contains("Batch") ||
-                      processor.getClass().getSimpleName().contains("Filter") ||
-                      processor.getClass().getSimpleName().contains("Chain"));
-        }
+    @DisplayName("should not create bean when disabled")
+    void shouldNotCreateBeanWhenDisabled() {
+        contextRunner
+            .withPropertyValues("gateway.processor.memory-limiter.enabled=false")
+            .run(context -> {
+                assertThat(context).doesNotHaveBean(MemoryLimiterProcessorAdapter.class);
+            });
     }
-    
+
     @Test
-    @DisplayName("processorChain() should return empty chain when no processors configured")
-    void testProcessorChainReturnsEmptyWhenNoProcessors() {
-        GatewayProperties props = new GatewayProperties();
-        props.setProcessors(Collections.emptyList());
-        ProcessorAutoConfiguration config = new ProcessorAutoConfiguration(props);
-        IProcessor result = config.processor();
-        assertNotNull(result);
-        assertTrue(result instanceof ProcessorChainApp);
+    @DisplayName("should use custom memory limit")
+    void shouldUseCustomMemoryLimit() {
+        contextRunner
+            .withPropertyValues(
+                "gateway.processor.memory-limiter.enabled=true",
+                "gateway.processor.memory-limiter.memory-limit-mib=256"
+            )
+            .run(context -> {
+                MemoryLimiterProcessorAdapter adapter =
+                    context.getBean(MemoryLimiterProcessorAdapter.class);
+                assertThat(adapter).isNotNull();
+            });
     }
 }

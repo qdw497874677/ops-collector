@@ -1,1 +1,2 @@
 com.otel.gateway.config.AggregationAutoConfiguration
+com.otel.gateway.config.ProcessorAutoConfiguration

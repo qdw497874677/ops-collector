@@ -2,6 +2,7 @@ package com.otel.gateway.config;
 
 import com.otel.gateway.app.processor.BatchProcessorApp;
 import com.otel.gateway.app.processor.FilterProcessorApp;
+import com.otel.gateway.app.processor.MemoryLimiterProcessorAdapter;
 import com.otel.gateway.app.processor.ProcessorChainApp;
 import com.otel.gateway.app.processor.ProcessorChain;
 import com.otel.gateway.app.service.IProcessor;
@@ -10,6 +11,7 @@ import com.otel.gateway.app.window.WindowEngineApp;
 import com.otel.gateway.domain.model.DataPoint;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,13 +23,30 @@ import java.util.List;
 import java.util.Map;
 
 @Configuration
-@EnableConfigurationProperties(GatewayProperties.class)
+@EnableConfigurationProperties({GatewayProperties.class, ProcessorProperties.class})
 public class ProcessorAutoConfiguration {
 
     private final GatewayProperties properties;
+    private final ProcessorProperties processorProperties;
 
-    public ProcessorAutoConfiguration(GatewayProperties properties) {
+    public ProcessorAutoConfiguration(GatewayProperties properties, ProcessorProperties processorProperties) {
         this.properties = properties;
+        this.processorProperties = processorProperties;
+    }
+
+    @Bean
+    @ConditionalOnProperty(
+        prefix = "gateway.processor.memory-limiter",
+        name = "enabled",
+        havingValue = "true",
+        matchIfMissing = true
+    )
+    public MemoryLimiterProcessorAdapter memoryLimiterProcessorAdapter() {
+        ProcessorProperties.MemoryLimiter config = processorProperties.getMemoryLimiter();
+        return new MemoryLimiterProcessorAdapter(
+            config.getMemoryLimitMiB(),
+            config.getSoftLimitMiB()
+        );
     }
 
     @Bean
