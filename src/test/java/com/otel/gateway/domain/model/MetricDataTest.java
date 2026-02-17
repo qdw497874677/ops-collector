@@ -55,4 +55,30 @@ class MetricDataTest {
         assertThrows(UnsupportedOperationException.class, () -> 
             metric.getAttributes().put("new", "value"));
     }
+
+    @Test
+    void equalsShouldIncludeTimestamp() {
+        long now = System.currentTimeMillis();
+        MetricData m1 = MetricData.builder()
+            .name("test").type(MetricData.Type.GAUGE).value(1.0)
+            .timestamp(now).build();
+        MetricData m2 = MetricData.builder()
+            .name("test").type(MetricData.Type.GAUGE).value(1.0)
+            .timestamp(now + 1000).build();
+
+        assertNotEquals(m1, m2);
+    }
+
+    @Test
+    void hashCodeShouldBeConsistentWithEquals() {
+        long now = System.currentTimeMillis();
+        MetricData m1 = MetricData.builder()
+            .name("test").type(MetricData.Type.GAUGE).value(1.0)
+            .timestamp(now).build();
+        MetricData m2 = MetricData.builder()
+            .name("test").type(MetricData.Type.GAUGE).value(1.0)
+            .timestamp(now).build();
+
+        assertEquals(m1.hashCode(), m2.hashCode());
+    }
 }

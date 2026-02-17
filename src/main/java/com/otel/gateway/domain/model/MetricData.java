@@ -56,12 +56,13 @@ public final class MetricData {
         if (o == null || getClass() != o.getClass()) return false;
         MetricData that = (MetricData) o;
         return Double.compare(that.value, value) == 0 &&
+               timestamp == that.timestamp &&
                Objects.equals(name, that.name) && type == that.type &&
                Objects.equals(attributes, that.attributes);
     }
 
     @Override
-    public int hashCode() { return Objects.hash(name, type, value, attributes); }
+    public int hashCode() { return Objects.hash(name, type, value, timestamp, attributes); }
 
     @Override
     public String toString() {
