@@ -9,46 +9,88 @@ import java.lang.management.MemoryMXBean;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
-public class MemoryLimiterProcessor<T> {
+/**
+ * 内存限制处理器.
+ * 当内存使用超过限制时丢弃数据.
+ *
+ * @param <T> 处理的数据类型
+ */
+public final class MemoryLimiterProcessor<T> {
 
-    private static final Logger logger = LoggerFactory.getLogger(MemoryLimiterProcessor.class);
-    private static final MemoryMXBean MEMORY_BEAN = ManagementFactory.getMemoryMXBean();
+    /** 字节转MiB的除数. */
+    private static final long BYTES_PER_MIB = 1024L * 1024L;
 
+    /** 日志记录器. */
+    private static final Logger LOGGER =
+            LoggerFactory.getLogger(MemoryLimiterProcessor.class);
+
+    /** 内存管理Bean. */
+    private static final MemoryMXBean MEMORY_BEAN =
+            ManagementFactory.getMemoryMXBean();
+
+    /** 内存限制 MiB. */
     private final long memoryLimitMiB;
+
+    /** 软限制 MiB. */
     private final long softLimitMiB;
+
+    /** 检查间隔毫秒. */
     private final long checkIntervalMs;
+
+    /** 上次检查时间. */
     private final AtomicLong lastCheckTime = new AtomicLong(0);
+
+    /** 是否超过软限制. */
     private final AtomicBoolean aboveSoftLimit = new AtomicBoolean(false);
 
-    public MemoryLimiterProcessor(long memoryLimitMiB, long softLimitMiB, long checkIntervalMs) {
-        if (memoryLimitMiB <= 0) {
-            throw new IllegalArgumentException("memoryLimitMiB must be positive");
+    /**
+     * 构造内存限制处理器.
+     * @param limitMiB 内存限制 MiB
+     * @param softMiB 软限制 MiB
+     * @param intervalMs 检查间隔毫秒
+     */
+    public MemoryLimiterProcessor(final long limitMiB, final long softMiB,
+            final long intervalMs) {
+        if (limitMiB <= 0) {
+            throw new IllegalArgumentException(
+                    "memoryLimitMiB must be positive");
         }
-        this.memoryLimitMiB = memoryLimitMiB;
-        this.softLimitMiB = Math.min(softLimitMiB, memoryLimitMiB);
-        this.checkIntervalMs = checkIntervalMs;
+        this.memoryLimitMiB = limitMiB;
+        this.softLimitMiB = Math.min(softMiB, limitMiB);
+        this.checkIntervalMs = intervalMs;
     }
 
-    public Mono<T> process(T input) {
+    /**
+     * 处理数据.
+     * @param input 输入数据
+     * @return 处理结果，内存超限返回空
+     */
+    public Mono<T> process(final T input) {
         if (shouldCheckMemory()) {
             long usedMiB = getUsedMemoryMiB();
-            
+
             if (usedMiB > memoryLimitMiB) {
-                logger.warn("Memory limit exceeded: {} MiB > {} MiB, dropping data", 
-                    usedMiB, memoryLimitMiB);
+                LOGGER.warn("Memory limit exceeded: {} MiB > {} MiB, "
+                        + "dropping data", usedMiB, memoryLimitMiB);
                 return Mono.empty();
             }
-            
-            if (usedMiB > softLimitMiB && aboveSoftLimit.compareAndSet(false, true)) {
-                logger.warn("Memory above soft limit: {} MiB > {} MiB", usedMiB, softLimitMiB);
+
+            if (usedMiB > softLimitMiB
+                    && aboveSoftLimit.compareAndSet(false, true)) {
+                LOGGER.warn("Memory above soft limit: {} MiB > {} MiB",
+                        usedMiB, softLimitMiB);
             } else if (usedMiB <= softLimitMiB) {
                 aboveSoftLimit.set(false);
             }
         }
-        
+
         return Mono.justOrEmpty(input);
     }
 
+    /**
+     * 判断是否应该检查内存.
+     * @return 是否检查
+     */
     private boolean shouldCheckMemory() {
         long now = System.currentTimeMillis();
         long last = lastCheckTime.get();
@@ -58,11 +100,19 @@ public class MemoryLimiterProcessor<T> {
         return false;
     }
 
+    /**
+     * 获取已使用内存 MiB.
+     * @return 已使用内存 MiB
+     */
     public long getUsedMemoryMiB() {
         long usedBytes = MEMORY_BEAN.getHeapMemoryUsage().getUsed();
-        return usedBytes / (1024 * 1024);
+        return usedBytes / BYTES_PER_MIB;
     }
 
+    /**
+     * 获取内存限制 MiB.
+     * @return 内存限制 MiB
+     */
     public long getMemoryLimitMiB() {
         return memoryLimitMiB;
     }
