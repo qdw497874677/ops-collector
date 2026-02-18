@@ -17,16 +17,16 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * 窗口自动配置类。
+ * 窗口自动配置类.
  *
- * <p>创建窗口相关的通用Bean，包括Watermark。</p>
+ * <p>创建窗口相关的通用Bean，包括Watermark和Position服务.</p>
  *
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
  */
 @Configuration
 @EnableConfigurationProperties(GatewayProperties.class)
-public class WindowAutoConfiguration {
+public final class WindowAutoConfiguration {
 
     /** 网关属性配置. */
     private final GatewayProperties properties;
@@ -35,32 +35,34 @@ public class WindowAutoConfiguration {
     private final MeterRegistry meterRegistry;
 
     /**
-     * 构造窗口自动配置。
+     * 构造窗口自动配置.
      *
-     * @param properties 网关属性配置
-     * @param meterRegistry MeterRegistry（可选）
+     * @param props 网关属性配置
+     * @param registry MeterRegistry（可选）
      */
-    public WindowAutoConfiguration(GatewayProperties properties,
-                                    @Autowired(required = false) MeterRegistry meterRegistry) {
-        this.properties = properties;
-        this.meterRegistry = meterRegistry;
+    public WindowAutoConfiguration(final GatewayProperties props,
+                                    @Autowired(required = false)
+                                    final MeterRegistry registry) {
+        this.properties = props;
+        this.meterRegistry = registry;
     }
 
     /**
-     * 创建水位线Bean。
+     * 创建水位线Bean.
      *
      * @return 水位线实例
      */
     @Bean
     public Watermark watermark() {
-        var allowedLateness = properties.getWindow().getEngine().getWatermark().getAllowedLateness();
+        var allowedLateness = properties.getWindow().getEngine()
+                .getWatermark().getAllowedLateness();
         return new Watermark(allowedLateness);
     }
 
     /**
-     * 创建Position仓储Bean。
+     * 创建Position仓储Bean.
      *
-     * <p>根据配置选择memory或redis实现。</p>
+     * <p>根据配置选择memory或redis实现.</p>
      *
      * @return Position仓储实例
      */
@@ -77,30 +79,33 @@ public class WindowAutoConfiguration {
                 return new MemoryPositionRepository();
             case "redis":
                 throw new IllegalArgumentException(
-                    "Redis position repository requires RedisClient bean. " +
-                    "Please provide a RedisClient bean or use 'memory' persistence.");
+                    "Redis position repository requires RedisClient bean. "
+                    + "Please provide a RedisClient bean or use 'memory' "
+                    + "persistence.");
             default:
                 throw new IllegalArgumentException(
-                    "Unknown position persistence type: " + persistence + ". Supported types: memory, redis");
+                    "Unknown position persistence type: " + persistence
+                    + ". Supported types: memory, redis");
         }
     }
 
     /**
-     * 创建Position服务Bean。
+     * 创建Position服务Bean.
      *
      * @param positionRepository Position仓储
      * @return Position服务实例
      */
     @Bean
     @ConditionalOnMissingBean
-    public PositionService positionService(IPositionRepository positionRepository) {
+    public PositionService positionService(
+            final IPositionRepository positionRepository) {
         return new PositionService(positionRepository, meterRegistry);
     }
 
     /**
-     * 创建WAL消费者服务Bean。
+     * 创建WAL消费者服务Bean.
      *
-     * <p>仅在processing.mode=WAL_REPLAY时创建。</p>
+     * <p>仅在processing.mode=WAL_REPLAY时创建.</p>
      *
      * @param wal WAL实例
      * @param windowEngine 窗口引擎
@@ -115,9 +120,10 @@ public class WindowAutoConfiguration {
         havingValue = "WAL_REPLAY"
     )
     public IWALConsumerService walConsumerService(
-            IWAL wal,
-            IWindowEngine windowEngine,
-            PositionService positionService) {
-        return new WALConsumerService(wal, windowEngine, positionService, meterRegistry);
+            final IWAL wal,
+            final IWindowEngine windowEngine,
+            final PositionService positionService) {
+        return new WALConsumerService(wal, windowEngine, positionService,
+                meterRegistry);
     }
 }

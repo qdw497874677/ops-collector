@@ -35,62 +35,89 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import java.nio.ByteBuffer;
 
 /**
- * 可靠 WAL 自动配置.
- * 位置: config/ReliableWALAutoConfiguration.java
+ * 可靠WAL自动配置类.
+ *
+ * <p>配置可靠WAL实现，包括Redis连接池和恢复机制.</p>
+ *
+ * @author OpenTelemetry Gateway Team
+ * @since 1.0.0
  */
 @Configuration
 @ConditionalOnProperty(prefix = "gateway.wal.reliable", name = "enabled",
                        havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(ReliableWALConfig.class)
 @EnableScheduling
-public class ReliableWALAutoConfiguration {
+public final class ReliableWALAutoConfiguration {
 
-    private static final Logger logger = LoggerFactory.getLogger(ReliableWALAutoConfiguration.class);
+    /** Logger. */
+    private static final Logger LOGGER =
+            LoggerFactory.getLogger(ReliableWALAutoConfiguration.class);
 
+    /** 连接池最大连接数. */
+    private static final int MAX_TOTAL = 16;
+
+    /** 连接池最大空闲连接数. */
+    private static final int MAX_IDLE = 8;
+
+    /** 连接池最小空闲连接数. */
+    private static final int MIN_IDLE = 2;
+
+    /**
+     * 创建事件总线Bean.
+     *
+     * @return EventBus实例
+     */
     @Bean
     @ConditionalOnMissingBean(EventBus.class)
     public EventBus eventBus() {
-        logger.info("Using InMemoryEventBus as default EventBus implementation");
+        LOGGER.info("Using InMemoryEventBus as default EventBus implementation");
         return new InMemoryEventBus();
     }
 
+    /**
+     * 创建可靠WAL连接池Bean.
+     *
+     * @param redisClient Redis客户端
+     * @return 连接池实例
+     */
     @Bean
     @ConditionalOnBean(RedisClient.class)
     @ConditionalOnMissingBean(name = "reliableWALConnectionPool")
-    public GenericObjectPool<StatefulRedisConnection<String, byte[]>> reliableWALConnectionPool(
-            RedisClient redisClient) {
+    public GenericObjectPool<StatefulRedisConnection<String, byte[]>>
+            reliableWALConnectionPool(final RedisClient redisClient) {
         RedisCodec<String, byte[]> codec = new RedisCodec<String, byte[]>() {
             private final StringCodec stringCodec = StringCodec.UTF8;
-            private final ByteArrayCodec byteArrayCodec = ByteArrayCodec.INSTANCE;
+            private final ByteArrayCodec byteArrayCodec =
+                    ByteArrayCodec.INSTANCE;
 
             @Override
-            public String decodeKey(ByteBuffer bytes) {
+            public String decodeKey(final ByteBuffer bytes) {
                 return stringCodec.decodeKey(bytes);
             }
 
             @Override
-            public byte[] decodeValue(ByteBuffer bytes) {
+            public byte[] decodeValue(final ByteBuffer bytes) {
                 byte[] result = new byte[bytes.remaining()];
                 bytes.get(result);
                 return result;
             }
 
             @Override
-            public ByteBuffer encodeKey(String key) {
+            public ByteBuffer encodeKey(final String key) {
                 return stringCodec.encodeKey(key);
             }
 
             @Override
-            public ByteBuffer encodeValue(byte[] value) {
+            public ByteBuffer encodeValue(final byte[] value) {
                 return ByteBuffer.wrap(value);
             }
         };
 
-        GenericObjectPoolConfig<StatefulRedisConnection<String, byte[]>> poolConfig =
-                new GenericObjectPoolConfig<>();
-        poolConfig.setMaxTotal(16);
-        poolConfig.setMaxIdle(8);
-        poolConfig.setMinIdle(2);
+        GenericObjectPoolConfig<StatefulRedisConnection<String, byte[]>>
+                poolConfig = new GenericObjectPoolConfig<>();
+        poolConfig.setMaxTotal(MAX_TOTAL);
+        poolConfig.setMaxIdle(MAX_IDLE);
+        poolConfig.setMinIdle(MIN_IDLE);
         poolConfig.setTestOnBorrow(true);
         poolConfig.setTestWhileIdle(true);
 
@@ -100,54 +127,97 @@ public class ReliableWALAutoConfiguration {
                         poolConfig
                 );
 
-        logger.info("ReliableWAL connection pool created: maxTotal={}, maxIdle={}",
+        LOGGER.info("ReliableWAL connection pool created: maxTotal={}, "
+                + "maxIdle={}",
                 poolConfig.getMaxTotal(), poolConfig.getMaxIdle());
 
         return pool;
     }
 
+    /**
+     * 创建可靠WAL Bean.
+     *
+     * @param pool 连接池
+     * @param config 配置
+     * @param metrics 指标
+     * @return IReliableWAL实例
+     */
     @Bean
     @ConditionalOnBean(RedisClient.class)
     @ConditionalOnMissingBean(IReliableWAL.class)
     public IReliableWAL reliableWAL(
             @Qualifier("reliableWALConnectionPool")
-            GenericObjectPool<StatefulRedisConnection<String, byte[]>> pool,
-            ReliableWALConfig config,
-            ReliableWALMetrics metrics) {
-        logger.info("Initializing RedisReliableWAL with keyPrefix={}", config.getKeyPrefix());
+            final GenericObjectPool<StatefulRedisConnection<String, byte[]>>
+                    pool,
+            final ReliableWALConfig config,
+            final ReliableWALMetrics metrics) {
+        LOGGER.info("Initializing RedisReliableWAL with keyPrefix={}",
+                config.getKeyPrefix());
         return new RedisReliableWAL(pool, config, metrics);
     }
 
+    /**
+     * 创建可靠WAL订阅者Bean.
+     *
+     * @param eventBus 事件总线
+     * @param wal 可靠WAL
+     * @return ReliableWALSubscriber实例
+     */
     @Bean
     @ConditionalOnBean(IReliableWAL.class)
     @ConditionalOnMissingBean(ReliableWALSubscriber.class)
-    public ReliableWALSubscriber reliableWALSubscriber(EventBus eventBus, IReliableWAL wal) {
+    public ReliableWALSubscriber reliableWALSubscriber(
+            final EventBus eventBus,
+            final IReliableWAL wal) {
         return new ReliableWALSubscriber(eventBus, wal);
     }
 
+    /**
+     * 创建可靠WAL指标Bean.
+     *
+     * @param meterRegistry Meter注册表
+     * @return ReliableWALMetrics实例
+     */
     @Bean
     @ConditionalOnMissingBean(ReliableWALMetrics.class)
-    public ReliableWALMetrics reliableWALMetrics(MeterRegistry meterRegistry) {
+    public ReliableWALMetrics reliableWALMetrics(
+            final MeterRegistry meterRegistry) {
         return new ReliableWALMetrics(meterRegistry);
     }
 
+    /**
+     * 创建待恢复调度器Bean.
+     *
+     * @param wal 可靠WAL
+     * @param config 配置
+     * @param partitionManager 分区管理器
+     * @return PendingRecoveryScheduler实例
+     */
     @Bean
     @ConditionalOnBean(IReliableWAL.class)
     @ConditionalOnMissingBean(PendingRecoveryScheduler.class)
     public PendingRecoveryScheduler pendingRecoveryScheduler(
-            IReliableWAL wal,
-            ReliableWALConfig config,
-            PartitionManager partitionManager) {
+            final IReliableWAL wal,
+            final ReliableWALConfig config,
+            final PartitionManager partitionManager) {
         return new PendingRecoveryScheduler(wal, config, partitionManager);
     }
 
+    /**
+     * 创建启动恢复监听器Bean.
+     *
+     * @param wal 可靠WAL
+     * @param config 配置
+     * @param partitionManager 分区管理器
+     * @return StartupRecoveryListener实例
+     */
     @Bean
     @ConditionalOnBean(IReliableWAL.class)
     @ConditionalOnMissingBean(StartupRecoveryListener.class)
     public StartupRecoveryListener startupRecoveryListener(
-            IReliableWAL wal,
-            ReliableWALConfig config,
-            PartitionManager partitionManager) {
+            final IReliableWAL wal,
+            final ReliableWALConfig config,
+            final PartitionManager partitionManager) {
         return new StartupRecoveryListener(wal, config, partitionManager);
     }
 }

@@ -4,9 +4,14 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * 处理器配置属性.
+ *
+ * <p>定义处理器的内存限制等配置.</p>
+ *
+ * @author OpenTelemetry Gateway Team
+ * @since 1.0.0
  */
 @ConfigurationProperties(prefix = "gateway.processor")
-public class ProcessorProperties {
+public final class ProcessorProperties {
 
     /** 默认内存限制 MiB. */
     private static final long DEFAULT_MEMORY_LIMIT_MIB = 512L;
@@ -22,6 +27,7 @@ public class ProcessorProperties {
 
     /**
      * 获取内存限制器配置.
+     *
      * @return 内存限制器配置
      */
     public MemoryLimiter getMemoryLimiter() {
@@ -30,6 +36,7 @@ public class ProcessorProperties {
 
     /**
      * 设置内存限制器配置.
+     *
      * @param limiter 内存限制器配置
      */
     public void setMemoryLimiter(final MemoryLimiter limiter) {
@@ -55,6 +62,7 @@ public class ProcessorProperties {
 
         /**
          * 是否启用.
+         *
          * @return 是否启用
          */
         public boolean isEnabled() {
@@ -63,6 +71,7 @@ public class ProcessorProperties {
 
         /**
          * 设置是否启用.
+         *
          * @param en 是否启用
          */
         public void setEnabled(final boolean en) {
@@ -71,6 +80,7 @@ public class ProcessorProperties {
 
         /**
          * 获取内存限制 MiB.
+         *
          * @return 内存限制 MiB
          */
         public long getMemoryLimitMiB() {
@@ -79,6 +89,7 @@ public class ProcessorProperties {
 
         /**
          * 设置内存限制 MiB.
+         *
          * @param limitMiB 内存限制 MiB
          */
         public void setMemoryLimitMiB(final long limitMiB) {
@@ -87,6 +98,7 @@ public class ProcessorProperties {
 
         /**
          * 获取软限制 MiB.
+         *
          * @return 软限制 MiB
          */
         public long getSoftLimitMiB() {
@@ -95,6 +107,7 @@ public class ProcessorProperties {
 
         /**
          * 设置软限制 MiB.
+         *
          * @param softMiB 软限制 MiB
          */
         public void setSoftLimitMiB(final long softMiB) {
@@ -103,6 +116,7 @@ public class ProcessorProperties {
 
         /**
          * 获取检查间隔毫秒.
+         *
          * @return 检查间隔毫秒
          */
         public long getCheckIntervalMs() {
@@ -111,6 +125,7 @@ public class ProcessorProperties {
 
         /**
          * 设置检查间隔毫秒.
+         *
          * @param intervalMs 检查间隔毫秒
          */
         public void setCheckIntervalMs(final long intervalMs) {

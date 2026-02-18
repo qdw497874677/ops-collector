@@ -23,11 +23,16 @@ import java.util.Map;
 
 /**
  * 处理器自动配置.
+ *
+ * <p>创建处理器链和相关组件.</p>
+ *
+ * @author OpenTelemetry Gateway Team
+ * @since 1.0.0
  */
 @Configuration
 @EnableConfigurationProperties({
         GatewayProperties.class, ProcessorProperties.class})
-public class ProcessorAutoConfiguration {
+public final class ProcessorAutoConfiguration {
 
     /** 网关配置. */
     private final GatewayProperties gatewayProperties;
@@ -37,6 +42,7 @@ public class ProcessorAutoConfiguration {
 
     /**
      * 构造配置.
+     *
      * @param gwProps 网关配置
      * @param props 处理器配置
      */
@@ -48,6 +54,7 @@ public class ProcessorAutoConfiguration {
 
     /**
      * 创建内存限制处理器适配器.
+     *
      * @return 适配器
      */
     @Bean
@@ -67,6 +74,7 @@ public class ProcessorAutoConfiguration {
 
     /**
      * 创建处理器.
+     *
      * @return 处理器
      */
     @Bean
@@ -97,6 +105,7 @@ public class ProcessorAutoConfiguration {
 
     /**
      * 创建处理器.
+     *
      * @param config 配置
      * @return 处理器
      */
@@ -123,6 +132,7 @@ public class ProcessorAutoConfiguration {
 
     /**
      * 创建处理器链.
+     *
      * @param chainConfig 链配置
      * @return 处理器链
      */
@@ -187,6 +197,7 @@ public class ProcessorAutoConfiguration {
 
     /**
      * 创建处理器链.
+     *
      * @param processors 处理器列表
      * @return 处理器链
      */
@@ -199,6 +210,7 @@ public class ProcessorAutoConfiguration {
 
     /**
      * 创建窗口引擎.
+     *
      * @param procChain 处理器链
      * @return 窗口引擎
      */
