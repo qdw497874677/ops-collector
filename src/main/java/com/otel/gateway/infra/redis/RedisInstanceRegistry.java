@@ -25,7 +25,8 @@ import java.util.Set;
  */
 public class RedisInstanceRegistry {
 
-    private static final Logger logger = LoggerFactory.getLogger(RedisInstanceRegistry.class);
+    private static final Logger LOGGER =
+        LoggerFactory.getLogger(RedisInstanceRegistry.class);
 
     private final RedisClient redisClient;
     private final GenericObjectPool<StatefulRedisConnection<String, String>> connectionPool;
@@ -34,16 +35,17 @@ public class RedisInstanceRegistry {
     private final String heartbeatKeyPrefix;
     private final long heartbeatTtlSeconds;
 
-    public RedisInstanceRegistry(RedisClient redisClient, String instanceSetKey) {
+    public RedisInstanceRegistry(final RedisClient redisClient, final String instanceSetKey) {
         this(redisClient, instanceSetKey, 10L);
     }
 
-    public RedisInstanceRegistry(RedisClient redisClient, String instanceSetKey,
-                                 long heartbeatTtlSeconds) {
+    public RedisInstanceRegistry(final RedisClient redisClient, final String instanceSetKey, final long heartbeatTtlSeconds) {
         this.redisClient = redisClient;
         this.instanceSetKey = instanceSetKey;
         this.heartbeatTtlSeconds = heartbeatTtlSeconds;
-        this.heartbeatKeyPrefix = instanceSetKey.replace(":instances", ":instance:");
+        this.heartbeatKeyPrefix = instanceSetKey.replace(
+            ":instances",
+            ":instance:");
 
         this.poolConfig = new GenericObjectPoolConfig<>();
         this.poolConfig.setMaxTotal(8);
@@ -64,16 +66,20 @@ public class RedisInstanceRegistry {
      * @param instanceId 实例ID
      * @throws RegistryException 注册失败时抛出
      */
-    public void register(String instanceId) {
+    public void register(final String instanceId) {
         try (StatefulRedisConnection<String, String> conn = connectionPool.borrowObject()) {
             conn.sync().sadd(instanceSetKey, instanceId);
             String heartbeatKey = getHeartbeatKey(instanceId);
-            conn.sync().set(heartbeatKey, String.valueOf(System.currentTimeMillis()));
+            conn.sync(
+                ).set(heartbeatKey,
+                String.valueOf(System.currentTimeMillis()));
             conn.sync().expire(heartbeatKey, heartbeatTtlSeconds);
-            logger.info("Registered instance: {}", instanceId);
+            LOGGER.info("Registered instance: {}", instanceId);
         } catch (Exception e) {
-            logger.error("Failed to register instance: {}", instanceId, e);
-            throw new RuntimeException("Failed to register instance: " + instanceId, e);
+            LOGGER.error("Failed to register instance: {}", instanceId, e);
+            throw new RuntimeException(
+                "Failed to register instance: " + instanceId,
+                e);
         }
     }
 
@@ -82,14 +88,19 @@ public class RedisInstanceRegistry {
      *
      * @param instanceId 实例ID
      */
-    public void renew(String instanceId) {
+    public void renew(final String instanceId) {
         try (StatefulRedisConnection<String, String> conn = connectionPool.borrowObject()) {
             String heartbeatKey = getHeartbeatKey(instanceId);
             conn.sync().expire(heartbeatKey, heartbeatTtlSeconds);
-            logger.debug("Renewed heartbeat for instance: {}", instanceId);
+            LOGGER.debug("Renewed heartbeat for instance: {}", instanceId);
         } catch (Exception e) {
-            logger.error("Failed to renew heartbeat for instance: {}", instanceId, e);
-            throw new RuntimeException("Failed to renew heartbeat: " + instanceId, e);
+            LOGGER.error(
+                "Failed to renew heartbeat for instance: {}",
+                instanceId,
+                e);
+            throw new RuntimeException(
+                "Failed to renew heartbeat: " + instanceId,
+                e);
         }
     }
 
@@ -104,12 +115,14 @@ public class RedisInstanceRegistry {
                 Long exists = conn.sync().exists(heartbeatKey);
                 if (exists == 0) {
                     conn.sync().srem(instanceSetKey, instanceId);
-                    logger.info("Removed expired instance: {}", instanceId);
+                    LOGGER.info("Removed expired instance: {}", instanceId);
                 }
             }
         } catch (Exception e) {
-            logger.error("Failed to cleanup expired instances", e);
-            throw new RuntimeException("Failed to cleanup expired instances", e);
+            LOGGER.error("Failed to cleanup expired instances", e);
+            throw new RuntimeException(
+                "Failed to cleanup expired instances",
+                e);
         }
     }
 
@@ -122,7 +135,7 @@ public class RedisInstanceRegistry {
         try (StatefulRedisConnection<String, String> conn = connectionPool.borrowObject()) {
             return conn.sync().smembers(instanceSetKey);
         } catch (Exception e) {
-            logger.error("Failed to get all instances", e);
+            LOGGER.error("Failed to get all instances", e);
             throw new RuntimeException("Failed to get all instances", e);
         }
     }
@@ -142,10 +155,10 @@ public class RedisInstanceRegistry {
      */
     public void close() {
         connectionPool.close();
-        logger.info("RedisInstanceRegistry closed");
+        LOGGER.info("RedisInstanceRegistry closed");
     }
 
-    private String getHeartbeatKey(String instanceId) {
+    private String getHeartbeatKey(final String instanceId) {
         return heartbeatKeyPrefix + instanceId + ":heartbeat";
     }
 }

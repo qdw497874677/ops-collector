@@ -26,7 +26,8 @@ import java.nio.charset.StandardCharsets;
  */
 public class RedisReliableWAL implements IReliableWAL {
 
-    private static final Logger logger = LoggerFactory.getLogger(RedisReliableWAL.class);
+    private static final Logger LOGGER =
+        LoggerFactory.getLogger(RedisReliableWAL.class);
 
     private static final String FETCH_SCRIPT = """
             local main = KEYS[1]
@@ -88,10 +89,7 @@ public class RedisReliableWAL implements IReliableWAL {
     private final String ackScriptSha;
     private final String recoverScriptSha;
 
-    public RedisReliableWAL(
-            ObjectPool<StatefulRedisConnection<String, byte[]>> pool,
-            ReliableWALConfig config,
-            ReliableWALMetrics metrics) {
+    public RedisReliableWAL(final ObjectPool<StatefulRedisConnection<String, byte[]>> pool, final ReliableWALConfig config, final ReliableWALMetrics metrics) {
 
         this.pool = pool;
         this.config = config;
@@ -104,16 +102,21 @@ public class RedisReliableWAL implements IReliableWAL {
             this.ackScriptSha = commands.scriptLoad(ACK_SCRIPT);
             this.recoverScriptSha = commands.scriptLoad(RECOVER_SCRIPT);
 
-            logger.info("RedisReliableWAL initialized, script SHAs loaded: fetch={}, ack={}, recover={}",
+            LOGGER.info("RedisReliableWAL initialized, script SHAs loaded: fetch={}, ack={}, recover={}",
                     fetchScriptSha, ackScriptSha, recoverScriptSha);
         } catch (Exception e) {
-            logger.error("Failed to initialize RedisReliableWAL: {}", e.getMessage(), e);
-            throw new RuntimeException("Failed to initialize RedisReliableWAL", e);
+            LOGGER.error(
+                "Failed to initialize RedisReliableWAL: {}",
+                e.getMessage(),
+                e);
+            throw new RuntimeException(
+                "Failed to initialize RedisReliableWAL",
+                e);
         }
     }
 
     @Override
-    public FetchResult fetch(int partitionId) {
+    public FetchResult fetch(final int partitionId) {
         String mainKey = key(partitionId);
         String pendingKey = pendingKey(partitionId);
         String fetchTimeKey = fetchTimeKey(partitionId);
@@ -136,13 +139,20 @@ public class RedisReliableWAL implements IReliableWAL {
                     metrics.recordFetch(partitionId);
                 }
 
-                logger.debug("Fetched from partition {}: {} bytes", partitionId, data.length);
+                LOGGER.debug(
+                    "Fetched from partition {}: {} bytes",
+                    partitionId,
+                    data.length);
                 return new FetchResult(data, fetchTime);
             }
 
             return FetchResult.empty();
         } catch (Exception e) {
-            logger.error("Failed to fetch from partition {}: {}", partitionId, e.getMessage(), e);
+            LOGGER.error(
+                "Failed to fetch from partition {}: {}",
+                partitionId,
+                e.getMessage(),
+                e);
             if (metrics != null) {
                 metrics.recordFetchError(partitionId);
             }
@@ -151,7 +161,7 @@ public class RedisReliableWAL implements IReliableWAL {
     }
 
     @Override
-    public boolean ack(int partitionId, byte[] rawData) {
+    public boolean ack(final int partitionId, final byte[] rawData) {
         String pendingKey = pendingKey(partitionId);
         String fetchTimeKey = fetchTimeKey(partitionId);
 
@@ -174,10 +184,14 @@ public class RedisReliableWAL implements IReliableWAL {
                 }
             }
 
-            logger.debug("Ack partition {}: success={}", partitionId, success);
+            LOGGER.debug("Ack partition {}: success={}", partitionId, success);
             return success;
         } catch (Exception e) {
-            logger.error("Failed to ack partition {}: {}", partitionId, e.getMessage(), e);
+            LOGGER.error(
+                "Failed to ack partition {}: {}",
+                partitionId,
+                e.getMessage(),
+                e);
             if (metrics != null) {
                 metrics.recordAckError(partitionId);
             }
@@ -186,7 +200,9 @@ public class RedisReliableWAL implements IReliableWAL {
     }
 
     @Override
-    public int recoverPending(int partitionId, long fetchTimeThreshold) {
+    public int recoverPending(
+        final int partitionId,
+        final long fetchTimeThreshold) {
         String pendingKey = pendingKey(partitionId);
         String mainKey = key(partitionId);
         String fetchTimeKey = fetchTimeKey(partitionId);
@@ -208,10 +224,13 @@ public class RedisReliableWAL implements IReliableWAL {
                 metrics.recordRecovery(partitionId, count);
             }
 
-            logger.info("Recovered {} messages from partition {} pending queue", count, partitionId);
+            LOGGER.info(
+                "Recovered {} messages from partition {} pending queue",
+                count,
+                partitionId);
             return count;
         } catch (Exception e) {
-            logger.error("Failed to recover pending messages from partition {}: {}",
+            LOGGER.error("Failed to recover pending messages from partition {}: {}",
                     partitionId, e.getMessage(), e);
             if (metrics != null) {
                 metrics.recordRecoveryError(partitionId);
@@ -221,7 +240,7 @@ public class RedisReliableWAL implements IReliableWAL {
     }
 
     @Override
-    public long getPendingSize(int partitionId) {
+    public long getPendingSize(final int partitionId) {
         String pendingKey = pendingKey(partitionId);
 
         try (StatefulRedisConnection<String, byte[]> conn = pool.borrowObject()) {
@@ -229,21 +248,21 @@ public class RedisReliableWAL implements IReliableWAL {
             Long size = commands.llen(pendingKey);
             return size != null ? size : 0;
         } catch (Exception e) {
-            logger.error("Failed to get pending size for partition {}: {}",
+            LOGGER.error("Failed to get pending size for partition {}: {}",
                     partitionId, e.getMessage(), e);
             return 0;
         }
     }
 
-    public String key(int partitionId) {
+    public String key(final int partitionId) {
         return config.getKeyPrefix() + ":" + partitionId;
     }
 
-    private String pendingKey(int partitionId) {
+    private String pendingKey(final int partitionId) {
         return config.getKeyPrefix() + ":" + partitionId + ":pending";
     }
 
-    private String fetchTimeKey(int partitionId) {
+    private String fetchTimeKey(final int partitionId) {
         return config.getKeyPrefix() + ":" + partitionId + ":fetchTime";
     }
 }

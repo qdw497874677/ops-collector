@@ -15,24 +15,30 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class SpanAggregationEngine implements IWindower<AggregatedSpan> {
 
-    private static final Logger logger = LoggerFactory.getLogger(SpanAggregationEngine.class);
+    private static final Logger LOGGER =
+        LoggerFactory.getLogger(SpanAggregationEngine.class);
 
     private final AggregationConfig config;
     private final ConcurrentHashMap<AggregationKey, AggregationState> states;
 
-    public SpanAggregationEngine(AggregationConfig config) {
+    public SpanAggregationEngine(final AggregationConfig config) {
         this.config = config;
         this.states = new ConcurrentHashMap<>();
     }
 
     @Override
-    public Set<AggregatedSpan> assign(DataPoint data) {
+    public Set<AggregatedSpan> assign(final DataPoint data) {
         try {
-            AggregationKey key = AggregationKey.from(data, config.getGroupByAttributes());
+            AggregationKey key = AggregationKey.from(
+                data,
+                config.getGroupByAttributes());
 
             states.compute(key, (k, state) -> {
                 if (state == null) {
-                    state = new AggregationState(key, data.getTimestamp(), config);
+                    state = new AggregationState(
+                        key,
+                        data.getTimestamp(),
+                        config);
                 }
                 return state.addDataPoint(data);
             });
@@ -40,19 +46,23 @@ public class SpanAggregationEngine implements IWindower<AggregatedSpan> {
             return checkTrigger(key);
 
         } catch (Exception e) {
-            logger.error("Failed to assign data point", e);
+            LOGGER.error("Failed to assign data point", e);
             return Collections.emptySet();
         }
     }
 
     @Override
-    public boolean shouldTrigger(AggregatedSpan window, long currentWatermark) {
+    public boolean shouldTrigger(
+        final AggregatedSpan window,
+        final long currentWatermark) {
         // Will be implemented in Task 7
         return false;
     }
 
     @Override
-    public AggregatedSpan merge(AggregatedSpan s1, AggregatedSpan s2) {
+    public AggregatedSpan merge(
+        final AggregatedSpan s1,
+        final AggregatedSpan s2) {
         if (s1 == null) {
             return s2;
         }
@@ -81,13 +91,14 @@ public class SpanAggregationEngine implements IWindower<AggregatedSpan> {
         );
     }
 
-    private Set<AggregatedSpan> checkTrigger(AggregationKey key) {
+    private Set<AggregatedSpan> checkTrigger(final AggregationKey key) {
         AggregationState[] removedState = new AggregationState[1];
         TriggerType[] triggerType = new TriggerType[1];
 
         states.computeIfPresent(key, (k, state) -> {
             // 1. Attribute trigger: check for end window attribute
-            if (config.getEndWindowAttribute() != null && state.hasAttribute(config.getEndWindowAttribute())) {
+            if (config.getEndWindowAttribute() != null &&
+                state.hasAttribute(config.getEndWindowAttribute())) {
                 removedState[0] = state;
                 triggerType[0] = TriggerType.ATTRIBUTE;
                 return null; // Remove from map
@@ -113,10 +124,9 @@ public class SpanAggregationEngine implements IWindower<AggregatedSpan> {
     }
 
     private Set<AggregatedSpan> emitAndRemove(
-        AggregationKey key,
-        AggregationState state,
-        TriggerType triggerType
-    ) {
+        final AggregationKey key,
+        final AggregationState state,
+        final TriggerType triggerType) {
         AggregatedSpan result = state.toAggregatedSpan(triggerType);
         states.remove(key);
         return Collections.singleton(result);

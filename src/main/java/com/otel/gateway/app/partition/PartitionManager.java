@@ -29,7 +29,7 @@ import java.util.Set;
  */
 public class PartitionManager {
 
-    private static final Logger logger = LoggerFactory.getLogger(PartitionManager.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(PartitionManager.class);
 
     private final RedisInstanceRegistry registry;
     private final String instanceId;
@@ -42,11 +42,11 @@ public class PartitionManager {
      * @param instanceId 实例ID（格式：instance-{number}，如instance-1）
      * @param partitionCount 分区总数
      */
-    public PartitionManager(RedisInstanceRegistry registry, String instanceId, int partitionCount) {
+    public PartitionManager(final RedisInstanceRegistry registry, final String instanceId, final int partitionCount) {
         this.registry = registry;
         this.instanceId = instanceId;
         this.partitionCount = partitionCount;
-        logger.info("PartitionManager created for instance: {} with {} partitions", instanceId, partitionCount);
+        LOGGER.info("PartitionManager created for instance: {} with {} partitions", instanceId, partitionCount);
     }
 
     /**
@@ -63,7 +63,7 @@ public class PartitionManager {
         int totalInstances = allInstances.size();
 
         if (totalInstances == 0) {
-            logger.warn("No active instances found");
+            LOGGER.warn("No active instances found");
             return List.of();
         }
 
@@ -77,7 +77,7 @@ public class PartitionManager {
             }
         }
 
-        logger.info("Instance {} assigned partitions: {} (total instances: {})",
+        LOGGER.info("Instance {} assigned partitions: {} (total instances: {})",
                     instanceId, partitions, totalInstances);
 
         return Collections.unmodifiableList(partitions);
@@ -91,16 +91,16 @@ public class PartitionManager {
      * @param instanceId 实例ID
      * @return 数字ID，解析失败时返回0
      */
-    private int extractInstanceId(String instanceId) {
+    private int extractInstanceId(final String instanceId) {
         try {
             String[] parts = instanceId.split("-");
             if (parts.length == 2) {
                 return Integer.parseInt(parts[1]);
             }
-            logger.warn("Invalid instanceId format: {}, defaulting to 0", instanceId);
+            LOGGER.warn("Invalid instanceId format: {}, defaulting to 0", instanceId);
             return 0;
         } catch (NumberFormatException e) {
-            logger.error("Failed to parse instanceId: {}, defaulting to 0", instanceId, e);
+            LOGGER.error("Failed to parse instanceId: {}, defaulting to 0", instanceId, e);
             return 0;
         }
     }
@@ -109,6 +109,6 @@ public class PartitionManager {
      * 关闭分区管理器
      */
     public void close() {
-        logger.info("PartitionManager closed for instance: {}", instanceId);
+        LOGGER.info("PartitionManager closed for instance: {}", instanceId);
     }
 }
