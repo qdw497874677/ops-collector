@@ -24,7 +24,7 @@ import java.nio.charset.StandardCharsets;
  *
  * <p>使用 Lua 脚本保证原子性操作。</p>
  */
-public class RedisReliableWAL implements IReliableWAL {
+public final class RedisReliableWAL implements IReliableWAL {
 
     private static final Logger LOGGER =
         LoggerFactory.getLogger(RedisReliableWAL.class);

@@ -23,7 +23,7 @@ import java.util.Set;
  *   <li>String: wal:instance:{instanceId}:heartbeat (TTL 10s) - 心跳键</li>
  * </ul>
  */
-public class RedisInstanceRegistry {
+public final class RedisInstanceRegistry {
 
     private static final Logger LOGGER =
         LoggerFactory.getLogger(RedisInstanceRegistry.class);

@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit;
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
  */
-public class PositionService {
+public final class PositionService {
 
     private static final Logger logger = LoggerFactory.getLogger(PositionService.class);
 

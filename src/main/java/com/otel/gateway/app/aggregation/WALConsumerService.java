@@ -21,7 +21,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
-public class WALConsumerService implements IWALConsumerService {
+public final class WALConsumerService implements IWALConsumerService {
 
     private static final Logger logger = LoggerFactory.getLogger(WALConsumerService.class);
 

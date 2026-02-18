@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * <p>使用单线程ScheduledExecutorService以固定速率续约心跳。</p>
  */
-public class HeartbeatScheduler {
+public final class HeartbeatScheduler {
 
     private static final Logger logger = LoggerFactory.getLogger(HeartbeatScheduler.class);
 

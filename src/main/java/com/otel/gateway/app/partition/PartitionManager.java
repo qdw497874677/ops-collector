@@ -27,7 +27,7 @@ import java.util.Set;
  * - instance-3 gets: 3, 7, 11, 15
  * </pre>
  */
-public class PartitionManager {
+public final class PartitionManager {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(PartitionManager.class);
 

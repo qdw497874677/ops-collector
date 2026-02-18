@@ -13,7 +13,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-public class SpanAggregationEngine implements IWindower<AggregatedSpan> {
+public final class SpanAggregationEngine implements IWindower<AggregatedSpan> {
 
     private static final Logger LOGGER =
         LoggerFactory.getLogger(SpanAggregationEngine.class);
