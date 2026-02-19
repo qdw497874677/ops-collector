@@ -15,19 +15,38 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class PendingRecoveryScheduler {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(PendingRecoveryScheduler.class);
+    /** Logger. */
+    private static final Logger LOGGER =
+        LoggerFactory.getLogger(PendingRecoveryScheduler.class);
 
+    /** WAL. */
     private final IReliableWAL wal;
+    /** Config. */
     private final ReliableWALConfig config;
+    /** Partition manager. */
     private final PartitionManager partitionManager;
+    /** Running flag. */
     private final AtomicBoolean running = new AtomicBoolean(false);
 
-    public PendingRecoveryScheduler(final IReliableWAL wal, final ReliableWALConfig config, final PartitionManager partitionManager) {
+    /**
+     * Constructor.
+     *
+     * @param wal reliable WAL
+     * @param config WAL config
+     * @param partitionManager partition manager
+     */
+    public PendingRecoveryScheduler(
+            final IReliableWAL wal,
+            final ReliableWALConfig config,
+            final PartitionManager partitionManager) {
         this.wal = wal;
         this.config = config;
         this.partitionManager = partitionManager;
     }
 
+    /**
+     * Recover all partitions.
+     */
     @Scheduled(fixedRateString = "${gateway.wal.reliable.recovery-interval-ms:60000}")
     public void recoverAll() {
         if (!running.compareAndSet(false, true)) {
@@ -36,7 +55,8 @@ public final class PendingRecoveryScheduler {
         }
 
         try {
-            long threshold = System.currentTimeMillis() - config.getPendingTimeoutMs();
+            long threshold = System.currentTimeMillis()
+                - config.getPendingTimeoutMs();
             List<Integer> partitions = partitionManager.getMyPartitions();
 
             int total = 0;
@@ -45,7 +65,11 @@ public final class PendingRecoveryScheduler {
             }
 
             if (total > 0) {
-                LOGGER.info("Recovery completed: {} messages recovered from {} partitions", total, partitions.size());
+                LOGGER.info(
+                    "Recovery completed: {} messages recovered from {} "
+                        + "partitions",
+                    total,
+                    partitions.size());
             }
         } finally {
             running.set(false);

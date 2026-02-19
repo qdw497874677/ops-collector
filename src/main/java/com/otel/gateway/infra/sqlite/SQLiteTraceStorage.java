@@ -17,23 +17,39 @@ import reactor.core.scheduler.Schedulers;
 
 /**
  * SQLite implementation of trace storage.
- * Used for testing environment.
+ *
+ * <p>Used for testing environment.</p>
  */
 public final class SQLiteTraceStorage implements ITraceStorage, AutoCloseable {
 
+    /** Logger. */
     private static final Logger LOGGER = LoggerFactory.getLogger(
         SQLiteTraceStorage.class);
+    /** Timestamp column index. */
     private static final int COLUMN_INDEX_TIMESTAMP = 3;
 
+    /** Database connection. */
     private final Connection connection;
+    /** Table name. */
     private final String tableName;
 
+    /**
+     * Constructor.
+     *
+     * @param jdbcUrl JDBC URL
+     */
     public SQLiteTraceStorage(final String jdbcUrl) {
         this(jdbcUrl, "traces");
     }
 
-    public SQLiteTraceStorage(final String jdbcUrl, final String tableName) {
-        this.tableName = tableName;
+    /**
+     * Constructor.
+     *
+     * @param jdbcUrl JDBC URL
+     * @param name table name
+     */
+    public SQLiteTraceStorage(final String jdbcUrl, final String name) {
+        this.tableName = name;
         try {
             this.connection = DriverManager.getConnection(jdbcUrl);
             initializeTable();
@@ -42,6 +58,11 @@ public final class SQLiteTraceStorage implements ITraceStorage, AutoCloseable {
         }
     }
 
+    /**
+     * Initialize table.
+     *
+     * @throws SQLException if SQL error occurs
+     */
     private void initializeTable() throws SQLException {
         StringBuilder sql = new StringBuilder();
         sql.append("CREATE TABLE IF NOT EXISTS ");

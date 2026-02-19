@@ -19,15 +19,25 @@ import java.util.concurrent.CompletableFuture;
  */
 public final class RedisPositionRepository implements IPositionRepository {
 
+    /** Logger. */
     private static final Logger LOGGER = LoggerFactory.getLogger(
         RedisPositionRepository.class);
 
+    /** Position key. */
     private static final String POSITION_KEY = "wal:consumer:position";
+    /** Position data length. */
+    private static final int POSITION_DATA_LENGTH = 16;
 
+    /** Redis client. */
     private final RedisClient redisClient;
 
-    public RedisPositionRepository(final RedisClient redisClient) {
-        this.redisClient = redisClient;
+    /**
+     * Constructor.
+     *
+     * @param client Redis client
+     */
+    public RedisPositionRepository(final RedisClient client) {
+        this.redisClient = client;
     }
 
     @Override
@@ -36,7 +46,7 @@ public final class RedisPositionRepository implements IPositionRepository {
             try (StatefulRedisConnection<String, String> connection =
                     redisClient.connect(StringCodec.UTF8)) {
 
-                ByteBuffer buffer = ByteBuffer.allocate(16);
+                ByteBuffer buffer = ByteBuffer.allocate(POSITION_DATA_LENGTH);
                 buffer.putLong(position.getSequence());
                 buffer.putLong(position.getTimestamp());
 
@@ -62,7 +72,7 @@ public final class RedisPositionRepository implements IPositionRepository {
 
                 byte[] data = java.util.Base64.getDecoder()
                     .decode(encoded);
-                if (data.length != 16) {
+                if (data.length != POSITION_DATA_LENGTH) {
                     LOGGER.debug("Invalid position data in Redis");
                     return null;
                 }
@@ -89,7 +99,7 @@ public final class RedisPositionRepository implements IPositionRepository {
             }
 
             byte[] data = java.util.Base64.getDecoder().decode(encoded);
-            if (data.length != 16) {
+            if (data.length != POSITION_DATA_LENGTH) {
                 return null;
             }
 

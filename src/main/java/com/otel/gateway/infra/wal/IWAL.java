@@ -7,10 +7,9 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * WAL (Write-Ahead Log) 接口
- * COLA: Infrastructure层接口定义
+ * WAL (Write-Ahead Log) 接口.
  *
- * <p>提供异步的写前日志功能，用于数据持久化和恢复。</p>
+ * <p>COLA: Infrastructure层接口定义。提供异步的写前日志功能，用于数据持久化和恢复。</p>
  *
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
@@ -18,87 +17,87 @@ import java.util.concurrent.CompletableFuture;
 public interface IWAL {
 
     /**
-     * 追加数据到WAL
+     * Appends data to WAL.
      *
-     * @param data 要追加的数据
-     * @return 追加后的位置信息
-     * @throws WALFullException 当WAL已满时抛出
+     * @param data data to append
+     * @return position after append
+     * @throws WALFullException when WAL is full
      */
     CompletableFuture<Position> append(byte[] data);
 
     /**
-     * 从指定位置读取WAL记录
+     * Reads records from specified position.
      *
-     * @param position 起始位置
-     * @param limit 最大读取数量
-     * @return 读取到的记录列表
-     * @throws PositionNotFoundException 当指定位置不存在时抛出
+     * @param position start position
+     * @param limit max records to read
+     * @return list of records
+     * @throws PositionNotFoundException when position not found
      */
     CompletableFuture<List<Record>> read(Position position, int limit);
 
     /**
-     * 确认已处理到指定位置
+     * Acknowledges up to specified position.
      *
-     * <p>确认后，该位置之前的记录可以被清理。</p>
+     * <p>After acknowledgment, records before position can be cleaned.</p>
      *
-     * @param position 确认的位置
-     * @return 确认后的位置
+     * @param position position to acknowledge
+     * @return position after acknowledgment
      */
     CompletableFuture<Position> ack(Position position);
 
     /**
-     * 保存状态到WAL
+     * Saves state to WAL.
      *
-     * @param key 状态键
-     * @param state 状态数据
-     * @return 完成信号
+     * @param key state key
+     * @param state state data
+     * @return completion signal
      */
     CompletableFuture<Void> saveState(String key, byte[] state);
 
     /**
-     * 从WAL加载状态
+     * Loads state from WAL.
      *
-     * @param key 状态键
-     * @return 状态数据，不存在时返回null
+     * @param key state key
+     * @return state data or null if not exists
      */
     CompletableFuture<byte[]> loadState(String key);
 
     /**
-     * 获取WAL已使用大小
+     * Gets WAL used size.
      *
-     * @return 已使用字节数
+     * @return used bytes
      */
     CompletableFuture<Long> getUsedSize();
 
     /**
-     * 获取WAL最大容量
+     * Gets WAL max capacity.
      *
-     * @return 最大容量字节数
+     * @return max capacity in bytes
      */
     CompletableFuture<Long> getMaxSize();
 
     /**
-     * 关闭WAL
+     * Closes WAL.
      *
-     * <p>关闭后无法再进行读写操作。</p>
+     * <p>After close, no more read/write operations allowed.</p>
      *
-     * @return 完成信号
+     * @return completion signal
      */
     CompletableFuture<Void> close();
 
     /**
-     * 获取WAL健康状态
+     * Gets WAL health status.
      *
-     * @return 健康状态信息
+     * @return health status info
      */
     CompletableFuture<HealthStatus> health();
 
     /**
-     * 读取所有WAL记录
+     * Reads all WAL records.
      *
-     * <p>从位置0开始读取所有记录，返回响应式流。</p>
+     * <p>Reads all records from position 0, returns reactive stream.</p>
      *
-     * @return 所有记录的响应式流
+     * @return reactive stream of all records
      */
     Flux<Record> readAll();
 }

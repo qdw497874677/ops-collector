@@ -16,9 +16,11 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class MemoryPositionRepository implements IPositionRepository {
 
+    /** Logger. */
     private static final Logger LOGGER = LoggerFactory.getLogger(
         MemoryPositionRepository.class);
 
+    /** Last position. */
     private final AtomicReference<Position> lastPosition =
         new AtomicReference<>();
 

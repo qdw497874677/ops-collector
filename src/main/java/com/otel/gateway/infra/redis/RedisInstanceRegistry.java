@@ -13,35 +13,57 @@ import java.util.Set;
 
 /**
  * Redis instance registry.
- * Uses Redis Set + TTL for instance registration and heartbeat renewal.
+ *
+ * <p>Uses Redis Set + TTL for instance registration and heartbeat renewal.</p>
  */
 public final class RedisInstanceRegistry {
 
+    /** Logger. */
     private static final Logger LOGGER = LoggerFactory.getLogger(
         RedisInstanceRegistry.class);
 
+    /** Redis client. */
     private final RedisClient redisClient;
+    /** Connection pool. */
     private final GenericObjectPool<StatefulRedisConnection<String, String>>
         connectionPool;
+    /** Pool config. */
     private final GenericObjectPoolConfig<
         StatefulRedisConnection<String, String>>
         poolConfig;
+    /** Instance set key. */
     private final String instanceSetKey;
+    /** Heartbeat key prefix. */
     private final String heartbeatKeyPrefix;
+    /** Heartbeat TTL in seconds. */
     private final long heartbeatTtlSeconds;
 
-    public RedisInstanceRegistry(final RedisClient redisClient,
-            final String instanceSetKey) {
-        this(redisClient, instanceSetKey, 10L);
+    /**
+     * Constructor.
+     *
+     * @param client Redis client
+     * @param key instance set key
+     */
+    public RedisInstanceRegistry(final RedisClient client,
+            final String key) {
+        this(client, key, 10L);
     }
 
-    public RedisInstanceRegistry(final RedisClient redisClient,
-            final String instanceSetKey,
-            final long heartbeatTtlSeconds) {
-        this.redisClient = redisClient;
-        this.instanceSetKey = instanceSetKey;
-        this.heartbeatTtlSeconds = heartbeatTtlSeconds;
-        this.heartbeatKeyPrefix = instanceSetKey.replace(
+    /**
+     * Constructor.
+     *
+     * @param client Redis client
+     * @param key instance set key
+     * @param ttlSeconds heartbeat TTL in seconds
+     */
+    public RedisInstanceRegistry(
+            final RedisClient client,
+            final String key,
+            final long ttlSeconds) {
+        this.redisClient = client;
+        this.instanceSetKey = key;
+        this.heartbeatTtlSeconds = ttlSeconds;
+        this.heartbeatKeyPrefix = key.replace(
             ":instances",
             ":instance:");
 
@@ -53,7 +75,7 @@ public final class RedisInstanceRegistry {
         this.poolConfig.setTestWhileIdle(true);
 
         this.connectionPool = ConnectionPoolSupport.createGenericObjectPool(
-            () -> redisClient.connect(StringCodec.UTF8),
+            () -> client.connect(StringCodec.UTF8),
             poolConfig
         );
     }
@@ -159,6 +181,12 @@ public final class RedisInstanceRegistry {
         LOGGER.info("RedisInstanceRegistry closed");
     }
 
+    /**
+     * Get heartbeat key.
+     *
+     * @param instanceId instance ID
+     * @return heartbeat key
+     */
     private String getHeartbeatKey(final String instanceId) {
         return heartbeatKeyPrefix + instanceId + ":heartbeat";
     }

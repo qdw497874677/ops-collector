@@ -10,14 +10,26 @@ import io.micrometer.core.instrument.MeterRegistry;
  */
 public final class ReliableWALMetrics {
 
+    /** Fetch counter. */
     private final Counter fetchCounter;
+    /** Fetch error counter. */
     private final Counter fetchErrorCounter;
+    /** ACK counter. */
     private final Counter ackCounter;
+    /** ACK miss counter. */
     private final Counter ackMissCounter;
+    /** ACK error counter. */
     private final Counter ackErrorCounter;
+    /** Recovery counter. */
     private final Counter recoveryCounter;
+    /** Recovery error counter. */
     private final Counter recoveryErrorCounter;
 
+    /**
+     * Constructor.
+     *
+     * @param registry meter registry
+     */
     public ReliableWALMetrics(final MeterRegistry registry) {
         this.fetchCounter =
                 Counter.builder("wal.fetch.count")
@@ -56,30 +68,66 @@ public final class ReliableWALMetrics {
                         .register(registry);
     }
 
+    /**
+     * Record fetch.
+     *
+     * @param partitionId partition id
+     */
     public void recordFetch(final int partitionId) {
         fetchCounter.increment();
     }
 
+    /**
+     * Record fetch error.
+     *
+     * @param partitionId partition id
+     */
     public void recordFetchError(final int partitionId) {
         fetchErrorCounter.increment();
     }
 
+    /**
+     * Record ACK.
+     *
+     * @param partitionId partition id
+     */
     public void recordAck(final int partitionId) {
         ackCounter.increment();
     }
 
+    /**
+     * Record ACK miss.
+     *
+     * @param partitionId partition id
+     */
     public void recordAckMiss(final int partitionId) {
         ackMissCounter.increment();
     }
 
+    /**
+     * Record ACK error.
+     *
+     * @param partitionId partition id
+     */
     public void recordAckError(final int partitionId) {
         ackErrorCounter.increment();
     }
 
+    /**
+     * Record recovery.
+     *
+     * @param partitionId partition id
+     * @param count count
+     */
     public void recordRecovery(final int partitionId, final int count) {
         recoveryCounter.increment(count);
     }
 
+    /**
+     * Record recovery error.
+     *
+     * @param partitionId partition id
+     */
     public void recordRecoveryError(final int partitionId) {
         recoveryErrorCounter.increment();
     }

@@ -26,9 +26,11 @@ import java.nio.charset.StandardCharsets;
  */
 public final class RedisReliableWAL implements IReliableWAL {
 
+    /** Logger. */
     private static final Logger LOGGER =
         LoggerFactory.getLogger(RedisReliableWAL.class);
 
+    /** Fetch script. */
     private static final String FETCH_SCRIPT = """
             local main = KEYS[1]
             local pending = KEYS[2]
@@ -43,6 +45,7 @@ public final class RedisReliableWAL implements IReliableWAL {
             return nil
             """;
 
+    /** ACK script. */
     private static final String ACK_SCRIPT = """
             local pending = KEYS[1]
             local fetchTimeKey = KEYS[2]
@@ -56,6 +59,7 @@ public final class RedisReliableWAL implements IReliableWAL {
             return 0
             """;
 
+    /** Recover script. */
     private static final String RECOVER_SCRIPT = """
             local pending = KEYS[1]
             local main = KEYS[2]
@@ -81,15 +85,31 @@ public final class RedisReliableWAL implements IReliableWAL {
             return recovered
             """;
 
+    /** Redis connection pool. */
     private final ObjectPool<StatefulRedisConnection<String, byte[]>> pool;
+    /** WAL config. */
     private final ReliableWALConfig config;
+    /** Metrics. */
     private final ReliableWALMetrics metrics;
 
+    /** Fetch script SHA. */
     private final String fetchScriptSha;
+    /** ACK script SHA. */
     private final String ackScriptSha;
+    /** Recover script SHA. */
     private final String recoverScriptSha;
 
-    public RedisReliableWAL(final ObjectPool<StatefulRedisConnection<String, byte[]>> pool, final ReliableWALConfig config, final ReliableWALMetrics metrics) {
+    /**
+     * Constructor.
+     *
+     * @param pool Redis connection pool
+     * @param config WAL config
+     * @param metrics metrics
+     */
+    public RedisReliableWAL(
+            final ObjectPool<StatefulRedisConnection<String, byte[]>> pool,
+            final ReliableWALConfig config,
+            final ReliableWALMetrics metrics) {
 
         this.pool = pool;
         this.config = config;
@@ -102,7 +122,9 @@ public final class RedisReliableWAL implements IReliableWAL {
             this.ackScriptSha = commands.scriptLoad(ACK_SCRIPT);
             this.recoverScriptSha = commands.scriptLoad(RECOVER_SCRIPT);
 
-            LOGGER.info("RedisReliableWAL initialized, script SHAs loaded: fetch={}, ack={}, recover={}",
+            LOGGER.info(
+                    "RedisReliableWAL initialized, script SHAs loaded: "
+                            + "fetch={}, ack={}, recover={}",
                     fetchScriptSha, ackScriptSha, recoverScriptSha);
         } catch (Exception e) {
             LOGGER.error(
@@ -215,8 +237,10 @@ public final class RedisReliableWAL implements IReliableWAL {
                     recoverScriptSha,
                     ScriptOutputType.INTEGER,
                     new String[]{pendingKey, mainKey, fetchTimeKey},
-                    String.valueOf(fetchTimeThreshold).getBytes(StandardCharsets.UTF_8),
-                    String.valueOf(maxCount).getBytes(StandardCharsets.UTF_8));
+                    String.valueOf(fetchTimeThreshold).getBytes(
+                        StandardCharsets.UTF_8),
+                    String.valueOf(maxCount).getBytes(
+                        StandardCharsets.UTF_8));
 
             int count = recovered != null ? recovered.intValue() : 0;
 
@@ -230,8 +254,9 @@ public final class RedisReliableWAL implements IReliableWAL {
                 partitionId);
             return count;
         } catch (Exception e) {
-            LOGGER.error("Failed to recover pending messages from partition {}: {}",
-                    partitionId, e.getMessage(), e);
+            LOGGER.error(
+                "Failed to recover pending messages from partition {}: {}",
+                partitionId, e.getMessage(), e);
             if (metrics != null) {
                 metrics.recordRecoveryError(partitionId);
             }
@@ -248,20 +273,39 @@ public final class RedisReliableWAL implements IReliableWAL {
             Long size = commands.llen(pendingKey);
             return size != null ? size : 0;
         } catch (Exception e) {
-            LOGGER.error("Failed to get pending size for partition {}: {}",
-                    partitionId, e.getMessage(), e);
+            LOGGER.error(
+                "Failed to get pending size for partition {}: {}",
+                partitionId, e.getMessage(), e);
             return 0;
         }
     }
 
+    /**
+     * Get main key for partition.
+     *
+     * @param partitionId partition id
+     * @return main key
+     */
     public String key(final int partitionId) {
         return config.getKeyPrefix() + ":" + partitionId;
     }
 
+    /**
+     * Get pending key for partition.
+     *
+     * @param partitionId partition id
+     * @return pending key
+     */
     private String pendingKey(final int partitionId) {
         return config.getKeyPrefix() + ":" + partitionId + ":pending";
     }
 
+    /**
+     * Get fetch time key for partition.
+     *
+     * @param partitionId partition id
+     * @return fetch time key
+     */
     private String fetchTimeKey(final int partitionId) {
         return config.getKeyPrefix() + ":" + partitionId + ":fetchTime";
     }

@@ -24,15 +24,28 @@ import java.util.List;
     matchIfMissing = true)
 public final class ReliableWALHealthIndicator implements HealthIndicator {
 
+    /** Logger. */
     private static final Logger LOGGER = LoggerFactory.getLogger(
         ReliableWALHealthIndicator.class);
+    /** Pending warn threshold. */
     private static final long PENDING_WARN_THRESHOLD = 1000;
 
+    /** Reliable WAL. */
     private final IReliableWAL wal;
+    /** Config. */
     private final ReliableWALConfig config;
+    /** Partitions. */
     private final List<Integer> partitions;
 
-    public ReliableWALHealthIndicator(final IReliableWAL wal,
+    /**
+     * Constructor.
+     *
+     * @param wal reliable WAL
+     * @param config WAL config
+     * @param partitionManager partition manager
+     */
+    public ReliableWALHealthIndicator(
+            final IReliableWAL wal,
             final ReliableWALConfig config,
             final PartitionManager partitionManager) {
         this.wal = wal;

@@ -1,7 +1,7 @@
 package com.otel.gateway.infra.wal;
 
 /**
- * WAL满载异常
+ * WAL满载异常.
  *
  * <p>当尝试向已满的WAL追加数据时抛出此异常。</p>
  *
@@ -11,21 +11,21 @@ package com.otel.gateway.infra.wal;
 public final class WALFullException extends RuntimeException {
 
     /**
-     * 构造WAL满载异常
+     * Constructor.
      *
-     * @param message 异常消息
+     * @param message exception message
      */
-    public WALFullException(String message) {
+    public WALFullException(final String message) {
         super(message);
     }
 
     /**
-     * 构造WAL满载异常
+     * Constructor.
      *
-     * @param message 异常消息
-     * @param cause 原因
+     * @param message exception message
+     * @param cause cause
      */
-    public WALFullException(String message, Throwable cause) {
+    public WALFullException(final String message, final Throwable cause) {
         super(message, cause);
     }
 }

@@ -11,24 +11,47 @@ import org.springframework.context.event.ContextRefreshedEvent;
 import java.util.List;
 
 /**
- * 启动时恢复 - 恢复上次未处理完的 pending 消息.
+ * 启动时恢复.
+ *
+ * <p>恢复上次未处理完的 pending 消息。</p>
  */
-public final class StartupRecoveryListener implements ApplicationListener<ContextRefreshedEvent> {
+public final class StartupRecoveryListener
+    implements ApplicationListener<ContextRefreshedEvent> {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(StartupRecoveryListener.class);
+    /** Logger. */
+    private static final Logger LOGGER =
+        LoggerFactory.getLogger(StartupRecoveryListener.class);
 
+    /** Reliable WAL. */
     private final IReliableWAL wal;
+    /** Config. */
     private final ReliableWALConfig config;
+    /** Partition manager. */
     private final PartitionManager partitionManager;
 
-    public StartupRecoveryListener(final IReliableWAL wal, final ReliableWALConfig config, final PartitionManager partitionManager) {
+    /**
+     * Constructor.
+     *
+     * @param wal reliable WAL
+     * @param config WAL config
+     * @param partitionManager partition manager
+     */
+    public StartupRecoveryListener(
+            final IReliableWAL wal,
+            final ReliableWALConfig config,
+            final PartitionManager partitionManager) {
         this.wal = wal;
         this.config = config;
         this.partitionManager = partitionManager;
     }
 
+    /**
+     * On application event.
+     *
+     * @param event context refreshed event
+     */
     @Override
-    public void onApplicationEvent(ContextRefreshedEvent event) {
+    public void onApplicationEvent(final ContextRefreshedEvent event) {
         LOGGER.info("Starting pending message recovery on startup...");
 
         long threshold = Long.MAX_VALUE;
@@ -39,6 +62,8 @@ public final class StartupRecoveryListener implements ApplicationListener<Contex
             total += wal.recoverPending(partitionId, threshold);
         }
 
-        LOGGER.info("Startup recovery completed: {} pending messages recovered", total);
+        LOGGER.info(
+            "Startup recovery completed: {} pending messages recovered",
+            total);
     }
 }

@@ -23,22 +23,36 @@ import java.util.Map;
     havingValue = "true")
 public final class PartitionHealthIndicator implements HealthIndicator {
 
+    /** Logger. */
     private static final Logger LOGGER = LoggerFactory.getLogger(
         PartitionHealthIndicator.class);
 
+    /** Partition manager. */
     private final PartitionManager partitionManager;
+    /** Heartbeat scheduler. */
     private final HeartbeatScheduler heartbeatScheduler;
+    /** Instance registry. */
     private final RedisInstanceRegistry registry;
+    /** Circuit breaker. */
     private final RedisCircuitBreaker circuitBreaker;
 
-    public PartitionHealthIndicator(final PartitionManager partitionManager,
-            final HeartbeatScheduler heartbeatScheduler,
-            final RedisInstanceRegistry registry,
-            final RedisCircuitBreaker circuitBreaker) {
-        this.partitionManager = partitionManager;
-        this.heartbeatScheduler = heartbeatScheduler;
-        this.registry = registry;
-        this.circuitBreaker = circuitBreaker;
+    /**
+     * Constructor.
+     *
+     * @param manager partition manager
+     * @param scheduler heartbeat scheduler
+     * @param reg instance registry
+     * @param breaker circuit breaker
+     */
+    public PartitionHealthIndicator(
+            final PartitionManager manager,
+            final HeartbeatScheduler scheduler,
+            final RedisInstanceRegistry reg,
+            final RedisCircuitBreaker breaker) {
+        this.partitionManager = manager;
+        this.heartbeatScheduler = scheduler;
+        this.registry = reg;
+        this.circuitBreaker = breaker;
     }
 
     @Override
