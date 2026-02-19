@@ -6,94 +6,111 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * 窗口领域模型
- * COLA: 领域模型
- *
- * <p>表示一个时间窗口，包含窗口键、开始时间和数据点列表。</p>
+ * Window domain model.
+ * COLA: Domain model.
  *
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
  */
-public class Window {
+public final class Window {
 
+    /** The window key. */
     private final WindowKey key;
+
+    /** The start time in milliseconds. */
     private final long startTime;
+
+    /** The data points. */
     private final List<DataPoint> dataPoints;
+
+    /** The window type. */
     private final WindowType windowType;
 
     /**
-     * 构造窗口
+     * Constructs a Window.
      *
-     * @param key 窗口键
-     * @param startTime 窗口开始时间（毫秒）
-     * @param dataPoints 数据点列表，null会被转换为空列表
+     * @param pKey the window key
+     * @param pStartTime the start time in milliseconds
+     * @param pDataPoints the data points
      */
-    public Window(WindowKey key, long startTime, List<DataPoint> dataPoints) {
-        this(key, startTime, dataPoints, WindowType.SESSION);
+    public Window(
+            final WindowKey pKey,
+            final long pStartTime,
+            final List<DataPoint> pDataPoints) {
+        this(pKey, pStartTime, pDataPoints, WindowType.SESSION);
     }
 
     /**
-     * 构造窗口
+     * Constructs a Window.
      *
-     * @param key 窗口键
-     * @param startTime 窗口开始时间（毫秒）
-     * @param dataPoints 数据点列表，null会被转换为空列表
-     * @param windowType 窗口类型
+     * @param pKey the window key
+     * @param pStartTime the start time in milliseconds
+     * @param pDataPoints the data points
+     * @param pWindowType the window type
      */
-    public Window(WindowKey key, long startTime, List<DataPoint> dataPoints, WindowType windowType) {
-        this.key = key;
-        this.startTime = startTime;
-        this.dataPoints = dataPoints != null
-                ? Collections.unmodifiableList(new ArrayList<>(dataPoints))
+    public Window(
+            final WindowKey pKey,
+            final long pStartTime,
+            final List<DataPoint> pDataPoints,
+            final WindowType pWindowType) {
+        this.key = pKey;
+        this.startTime = pStartTime;
+        this.dataPoints = pDataPoints != null
+                ? Collections.unmodifiableList(new ArrayList<>(pDataPoints))
                 : Collections.emptyList();
-        this.windowType = windowType != null ? windowType : WindowType.SESSION;
+        this.windowType = pWindowType != null
+                ? pWindowType
+                : WindowType.SESSION;
     }
 
     /**
-     * 检查窗口是否已过期
+     * Checks if the window is expired.
      *
-     * @param currentTime 当前时间
-     * @param sessionGap 会话间隔
-     * @return 如果窗口为空且超过2倍sessionGap则返回true
+     * @param pCurrentTime the current time
+     * @param pSessionGap the session gap
+     * @return true if expired
      */
-    public boolean isExpired(long currentTime, Duration sessionGap) {
+    public boolean isExpired(
+            final long pCurrentTime,
+            final Duration pSessionGap) {
         return dataPoints.isEmpty()
-                && (currentTime - getLastUpdateTime()) > sessionGap.toMillis() * 2;
+                && (pCurrentTime - getLastUpdateTime())
+                > pSessionGap.toMillis() * 2;
     }
 
     /**
-     * 获取窗口键
+     * Gets the window key.
      *
-     * @return 窗口键
+     * @return the window key
      */
     public WindowKey getKey() {
         return key;
     }
 
     /**
-     * 获取窗口开始时间
+     * Gets the start time.
      *
-     * @return 开始时间（毫秒）
+     * @return the start time in milliseconds
      */
     public long getStartTime() {
         return startTime;
     }
 
     /**
-     * 获取数据点列表
+     * Gets the data points.
+     * The returned list is immutable.
      *
-     * <p>返回的列表是不可变的，任何修改尝试都会抛出异常。</p>
-     *
-     * @return 数据点列表
+     * @return the data points
      */
     public List<DataPoint> getDataPoints() {
         return dataPoints;
     }
 
     /**
-     * 获取最后更新时间
+     * Gets the last update time.
+     * Returns start time if no data points.
      *
-     * @return 最后更新时间（毫秒），如果无数据则返回开始时间
+     * @return the last update time in milliseconds
      */
     public long getLastUpdateTime() {
         return dataPoints.isEmpty()
@@ -102,49 +119,46 @@ public class Window {
     }
 
     /**
-     * 获取窗口类型
+     * Gets the window type.
      *
-     * @return 窗口类型
+     * @return the window type
      */
     public WindowType getWindowType() {
         return windowType;
     }
 
     /**
-     * 创建一个新窗口，使用指定的窗口类型
+     * Creates a new window with the specified window type.
      *
-     * @param windowType 新的窗口类型
-     * @return 新的Window对象
+     * @param pWindowType the new window type
+     * @return a new Window
      */
-    public Window withWindowType(WindowType windowType) {
-        return new Window(
-            this.key,
-            this.startTime,
-            this.dataPoints,
-            windowType
-        );
+    public Window withWindowType(final WindowType pWindowType) {
+        return new Window(this.key, this.startTime,
+                this.dataPoints, pWindowType);
     }
 
     /**
-     * 创建一个新窗口，包含当前窗口的所有数据点以及新添加的数据点
+     * Creates a new window with an added data point.
      *
-     * @param dataPoint 要添加的数据点
-     * @return 新的Window对象
+     * @param pDataPoint the data point to add
+     * @return a new Window
      */
-    public Window withAddedDataPoint(DataPoint dataPoint) {
+    public Window withAddedDataPoint(final DataPoint pDataPoint) {
         List<DataPoint> newDataPoints = new ArrayList<>(this.dataPoints);
-        newDataPoints.add(dataPoint);
-        return new Window(this.key, this.startTime, newDataPoints, this.windowType);
+        newDataPoints.add(pDataPoint);
+        return new Window(
+                this.key, this.startTime, newDataPoints, this.windowType);
     }
 
     @Override
     public String toString() {
-        return "Window{" +
-                "key=" + key +
-                ", startTime=" + startTime +
-                ", dataPoints=" + dataPoints.size() +
-                ", lastUpdate=" + getLastUpdateTime() +
-                ", windowType=" + windowType +
-                '}';
+        return "Window{"
+                + "key=" + key
+                + ", startTime=" + startTime
+                + ", dataPoints=" + dataPoints.size()
+                + ", lastUpdate=" + getLastUpdateTime()
+                + ", windowType=" + windowType
+                + '}';
     }
 }

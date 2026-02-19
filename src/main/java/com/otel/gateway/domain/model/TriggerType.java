@@ -1,7 +1,20 @@
 package com.otel.gateway.domain.model;
 
+/**
+ * Trigger type enumeration.
+ * COLA: Domain layer value object.
+ *
+ * @author OpenTelemetry Gateway Team
+ * @since 1.0.0
+ */
 public enum TriggerType {
-    ATTRIBUTE,  // 属性触发（window.end）
-    TIMEOUT,    // 时间触发
-    MANUAL      // 手动触发
+
+    /** Attribute trigger (window.end). */
+    ATTRIBUTE,
+
+    /** Time trigger. */
+    TIMEOUT,
+
+    /** Manual trigger. */
+    MANUAL
 }

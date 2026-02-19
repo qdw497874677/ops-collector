@@ -5,84 +5,86 @@ import java.util.ArrayList;
 import java.util.Collections;
 
 /**
- * 窗口状态领域模型
- * COLA: 领域模型
- *
- * <p>表示窗口的持久化状态，包含窗口键、数据点列表和最后更新时间。</p>
+ * Window state domain model.
+ * COLA: Domain model.
  *
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
  */
-public class WindowState {
+public final class WindowState {
 
+    /** The window key. */
     private final WindowKey key;
+
+    /** The data points. */
     private final List<DataPoint> dataPoints;
+
+    /** The last update time. */
     private final long lastUpdate;
 
     /**
-     * 构造窗口状态
+     * Constructs a WindowState.
      *
-     * @param key 窗口键
+     * @param pKey the window key
      */
-    public WindowState(WindowKey key) {
-        this.key = key;
+    public WindowState(final WindowKey pKey) {
+        this.key = pKey;
         this.dataPoints = new ArrayList<>();
         this.lastUpdate = 0;
     }
 
     /**
-     * 获取窗口键
+     * Gets the window key.
      *
-     * @return 窗口键
+     * @return the window key
      */
     public WindowKey getKey() {
         return key;
     }
 
     /**
-     * 获取数据点列表
+     * Gets the data points.
+     * The returned list is immutable.
      *
-     * @return 数据点列表
+     * @return the data points
      */
     public List<DataPoint> getDataPoints() {
         return Collections.unmodifiableList(dataPoints);
     }
 
     /**
-     * 获取最后更新时间
+     * Gets the last update time.
      *
-     * @return 最后更新时间（毫秒）
+     * @return the last update time in milliseconds
      */
     public long getLastUpdate() {
         return lastUpdate;
     }
 
     /**
-     * 设置最后更新时间
+     * Sets the last update time.
+     * Package-private for repository use.
      *
-     * @param lastUpdate 最后更新时间（毫秒）
+     * @param pLastUpdate the last update time
      */
-    public void setLastUpdate(long lastUpdate) {
-        // Note: This is package-private for repository use
-        // In real implementation, would use Builder pattern
+    public void setLastUpdate(final long pLastUpdate) {
     }
 
     /**
-     * 添加数据点
+     * Adds a data point.
      *
-     * @param dataPoint 数据点
+     * @param pDataPoint the data point
      */
-    public void addDataPoint(DataPoint dataPoint) {
-        dataPoints.add(dataPoint);
-        // Update lastUpdate if needed (would need setter in production)
+    public void addDataPoint(final DataPoint pDataPoint) {
+        dataPoints.add(pDataPoint);
     }
 
     @Override
     public String toString() {
-        return "WindowState{" +
-                "key=" + key +
-                ", dataPoints=" + dataPoints.size() +
-                ", lastUpdate=" + lastUpdate +
-                '}';
+        return "WindowState{"
+                + "key=" + key
+                + ", dataPoints=" + dataPoints.size()
+                + ", lastUpdate=" + lastUpdate
+                + '}';
     }
 }

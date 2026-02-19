@@ -6,72 +6,81 @@ import java.util.Collections;
 import java.util.Objects;
 
 /**
- * 窗口化数据
- * COLA: 领域模型
- *
- * <p>表示窗口处理后的输出数据，包含窗口键、数据点列表和窗口类型。</p>
+ * Windowed data.
+ * COLA: Domain model.
  *
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
  */
-public class WindowedData {
+public final class WindowedData {
 
+    /** The window key. */
     private final WindowKey key;
+
+    /** The data points. */
     private final List<DataPoint> dataPoints;
+
+    /** The window type. */
     private final WindowType type;
 
     /**
-     * 构造窗口化数据
+     * Constructs a WindowedData.
      *
-     * @param key 窗口键
-     * @param dataPoints 数据点列表，null会被转换为空列表
-     * @param type 窗口类型
+     * @param pKey the window key
+     * @param pDataPoints the data points
+     * @param pType the window type
      */
-    public WindowedData(WindowKey key, List<DataPoint> dataPoints, WindowType type) {
-        this.key = key;
-        this.dataPoints = dataPoints != null
-                ? Collections.unmodifiableList(new ArrayList<>(dataPoints))
+    public WindowedData(
+            final WindowKey pKey,
+            final List<DataPoint> pDataPoints,
+            final WindowType pType) {
+        this.key = pKey;
+        this.dataPoints = pDataPoints != null
+                ? Collections.unmodifiableList(new ArrayList<>(pDataPoints))
                 : Collections.emptyList();
-        this.type = type;
+        this.type = pType;
     }
 
     /**
-     * 获取窗口键
+     * Gets the window key.
      *
-     * @return 窗口键
+     * @return the window key
      */
     public WindowKey getKey() {
         return key;
     }
 
     /**
-     * 获取数据点列表
+     * Gets the data points.
+     * The returned list is immutable.
      *
-     * <p>返回的列表是不可变的。</p>
-     *
-     * @return 数据点列表
+     * @return the data points
      */
     public List<DataPoint> getDataPoints() {
         return dataPoints;
     }
 
     /**
-     * 获取窗口类型
+     * Gets the window type.
      *
-     * @return 窗口类型
+     * @return the window type
      */
     public WindowType getType() {
         return type;
     }
 
     @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        WindowedData that = (WindowedData) o;
-        return Objects.equals(key, that.key) &&
-                Objects.equals(dataPoints, that.dataPoints) &&
-                Objects.equals(type, that.type);
+    public boolean equals(final Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (o == null || getClass() != o.getClass()) {
+            return false;
+        }
+        final WindowedData that = (WindowedData) o;
+        return Objects.equals(key, that.key)
+                && Objects.equals(dataPoints, that.dataPoints)
+                && Objects.equals(type, that.type);
     }
 
     @Override
@@ -81,10 +90,10 @@ public class WindowedData {
 
     @Override
     public String toString() {
-        return "WindowedData{" +
-                "key=" + key +
-                ", dataPoints=" + dataPoints.size() +
-                ", type=" + type +
-                '}';
+        return "WindowedData{"
+                + "key=" + key
+                + ", dataPoints=" + dataPoints.size()
+                + ", type=" + type
+                + '}';
     }
 }
