@@ -13,7 +13,7 @@ import java.util.Map;
  */
 public final class AttributeMerger {
     /** 日志. */
-    private static final Logger logger = LoggerFactory.getLogger(AttributeMerger.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(AttributeMerger.class);
     /** 最大拼接长度. */
     private static final int MAX_CONCAT_LENGTH = 10000;
 
@@ -83,7 +83,7 @@ public final class AttributeMerger {
                     final double newVal = Double.parseDouble(newValue);
                     yield String.valueOf(currentVal + newVal);
                 } catch (final NumberFormatException e) {
-                    logger.warn(
+                    LOGGER.warn(
                         "Cannot apply SUM strategy for non-numeric attribute {}: "
                         + "falling back to KEEP_LAST", name);
                     yield newValue;
@@ -98,7 +98,7 @@ public final class AttributeMerger {
                 }
 
                 if (merged.length() > MAX_CONCAT_LENGTH) {
-                    logger.warn(
+                    LOGGER.warn(
                         "CONCAT result exceeds max length for {}, truncating", name);
                     final String truncationMarker = "...[TRUNCATED]";
                     final int maxLength = MAX_CONCAT_LENGTH - truncationMarker.length();

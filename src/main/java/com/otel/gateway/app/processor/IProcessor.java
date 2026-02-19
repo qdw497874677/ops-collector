@@ -36,5 +36,5 @@ public interface IProcessor<T> {
      */
     record Capabilities(
         boolean mutatesData  // Whether input data is modified
-    ) {}
+    ) { }
 }

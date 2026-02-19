@@ -8,7 +8,6 @@ import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.time.Duration;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -24,7 +23,7 @@ import java.util.concurrent.TimeUnit;
  */
 public final class PositionService {
 
-    private static final Logger logger = LoggerFactory.getLogger(PositionService.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(PositionService.class);
 
     private static final long CHECKPOINT_INTERVAL_SECONDS = 5;
 
@@ -61,7 +60,7 @@ public final class PositionService {
             this.checkpointCounter = null;
             this.checkpointTimer = null;
             this.checkpointFailures = null;
-            logger.warn("MeterRegistry not available, metrics will be disabled");
+            LOGGER.warn("MeterRegistry not available, metrics will be disabled");
         }
     }
 
@@ -75,7 +74,7 @@ public final class PositionService {
             CHECKPOINT_INTERVAL_SECONDS,
             TimeUnit.SECONDS
         );
-        logger.info("Position checkpoint started, interval: {}s", CHECKPOINT_INTERVAL_SECONDS);
+        LOGGER.info("Position checkpoint started, interval: {}s", CHECKPOINT_INTERVAL_SECONDS);
     }
 
     /**
@@ -91,7 +90,7 @@ public final class PositionService {
             scheduler.shutdownNow();
             Thread.currentThread().interrupt();
         }
-        logger.info("Position checkpoint stopped");
+        LOGGER.info("Position checkpoint stopped");
     }
 
     /**
@@ -112,13 +111,13 @@ public final class PositionService {
             Runnable saveTask = () -> {
                 positionRepository.save(pos)
                     .thenRun(() -> {
-                        logger.debug("Checkpoint saved: {}", pos);
+                        LOGGER.debug("Checkpoint saved: {}", pos);
                         if (checkpointCounter != null) {
                             checkpointCounter.increment();
                         }
                     })
                     .exceptionally(e -> {
-                        logger.error("Failed to save checkpoint: {}", pos, e);
+                        LOGGER.error("Failed to save checkpoint: {}", pos, e);
                         if (checkpointFailures != null) {
                             checkpointFailures.increment();
                         }

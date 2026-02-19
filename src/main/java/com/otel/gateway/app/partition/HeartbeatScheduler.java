@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class HeartbeatScheduler {
 
-    private static final Logger logger = LoggerFactory.getLogger(HeartbeatScheduler.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(HeartbeatScheduler.class);
 
     private final RedisInstanceRegistry registry;
     private final String instanceId;
@@ -40,7 +40,7 @@ public final class HeartbeatScheduler {
         this.instanceId = instanceId;
         this.intervalSeconds = intervalSeconds;
         this.running = new AtomicBoolean(false);
-        logger.info("HeartbeatScheduler created for instance: {} with interval: {}s", instanceId, intervalSeconds);
+        LOGGER.info("HeartbeatScheduler created for instance: {} with interval: {}s", instanceId, intervalSeconds);
     }
 
     /**
@@ -57,7 +57,7 @@ public final class HeartbeatScheduler {
     public void start() {
         synchronized (lifecycleLock) {
             if (running.get()) {
-                logger.warn("HeartbeatScheduler already running");
+                LOGGER.warn("HeartbeatScheduler already running");
                 return;
             }
 
@@ -76,7 +76,7 @@ public final class HeartbeatScheduler {
                 );
 
                 running.set(true);
-                logger.info("HeartbeatScheduler started for instance: {}", instanceId);
+                LOGGER.info("HeartbeatScheduler started for instance: {}", instanceId);
             } catch (Exception e) {
                 running.set(false);
                 if (scheduler != null) {
@@ -116,7 +116,7 @@ public final class HeartbeatScheduler {
                 }
             }
 
-            logger.info("HeartbeatScheduler stopped for instance: {}", instanceId);
+            LOGGER.info("HeartbeatScheduler stopped for instance: {}", instanceId);
         }
     }
 
@@ -128,9 +128,9 @@ public final class HeartbeatScheduler {
     private void renewHeartbeat() {
         try {
             registry.renew(instanceId);
-            logger.debug("Heartbeat renewed for instance: {}", instanceId);
+            LOGGER.debug("Heartbeat renewed for instance: {}", instanceId);
         } catch (Exception e) {
-            logger.error("Failed to renew heartbeat for instance: {}", instanceId, e);
+            LOGGER.error("Failed to renew heartbeat for instance: {}", instanceId, e);
         }
     }
 }

@@ -4,7 +4,6 @@ import com.otel.gateway.domain.model.AggregatedSpan;
 import com.otel.gateway.domain.model.DataPoint;
 import com.otel.gateway.infra.wal.IWAL;
 import com.otel.gateway.domain.model.Position;
-import com.otel.gateway.infra.wal.Record;
 import com.otel.gateway.app.service.IWindowEngine;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
@@ -17,13 +16,12 @@ import reactor.core.publisher.Flux;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
-import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 public final class WALConsumerService implements IWALConsumerService {
 
-    private static final Logger logger = LoggerFactory.getLogger(WALConsumerService.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(WALConsumerService.class);
 
     private final IWAL wal;
     private final IWindowEngine windowEngine;
@@ -64,14 +62,14 @@ public final class WALConsumerService implements IWALConsumerService {
         } else {
             this.consumptionErrors = null;
             this.recoveryTimer = null;
-            logger.warn("MeterRegistry not available, metrics will be disabled");
+            LOGGER.warn("MeterRegistry not available, metrics will be disabled");
         }
     }
 
     @Override
     public Flux<AggregatedSpan> startConsumption() {
         Position startPosition = positionService.loadLastPosition();
-        logger.info("Starting WAL consumption from position: {}", startPosition);
+        LOGGER.info("Starting WAL consumption from position: {}", startPosition);
 
         Flux<AggregatedSpan> consumption = wal.readAll()
             .filter(record -> {
@@ -81,7 +79,7 @@ public final class WALConsumerService implements IWALConsumerService {
                 return record.getPosition().compareTo(startPosition) > 0;
             })
             .doOnNext(record -> {
-                logger.debug("Consumed record: position={}", record.getPosition());
+                LOGGER.debug("Consumed record: position={}", record.getPosition());
                 positionService.update(record.getPosition());
                 recordsConsumed.incrementAndGet();
             })
@@ -91,15 +89,15 @@ public final class WALConsumerService implements IWALConsumerService {
                 return Flux.<AggregatedSpan>empty();
             })
             .concatWith(Flux.defer(() -> {
-                logger.info("WAL consumption complete, checking timeouts");
+                LOGGER.info("WAL consumption complete, checking timeouts");
                 return Flux.fromIterable(checkTimeouts());
             }))
             .doOnComplete(() -> {
-                logger.info("WAL consumption complete");
+                LOGGER.info("WAL consumption complete");
                 positionService.checkpoint();
             })
             .doOnError(e -> {
-                logger.error("WAL consumption error", e);
+                LOGGER.error("WAL consumption error", e);
                 if (consumptionErrors != null) {
                     consumptionErrors.increment();
                 }
@@ -136,7 +134,7 @@ public final class WALConsumerService implements IWALConsumerService {
                 .build();
                 
         } catch (IOException e) {
-            logger.error("Failed to deserialize data point", e);
+            LOGGER.error("Failed to deserialize data point", e);
             throw new RuntimeException("Failed to deserialize data point", e);
         }
     }
