@@ -10,38 +10,43 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
 /**
- * Connector 工厂类 - 管理和查找 Connector
- * COLA: App 层服务
+ * Connector factory - manages and finds Connectors.
+ * COLA: App layer service
  */
-public class ConnectorFactory {
+public final class ConnectorFactory {
 
     private final List<IConnector<?, ?>> connectors;
 
-    public ConnectorFactory(List<IConnector<?, ?>> connectors) {
+    public ConnectorFactory(final List<IConnector<?, ?>> connectors) {
         this.connectors = new CopyOnWriteArrayList<>(connectors);
     }
 
     @SuppressWarnings("unchecked")
-    public <IN, OUT> Optional<IConnector<IN, OUT>> find(SignalType inputType, SignalType outputType) {
+    public <IN, OUT> Optional<IConnector<IN, OUT>> find(
+            final SignalType inputType, final SignalType outputType) {
         return connectors.stream()
-            .filter(c -> c.inputType() == inputType && c.outputType() == outputType)
+            .filter(c -> c.inputType() == inputType
+                    && c.outputType() == outputType)
             .map(c -> (IConnector<IN, OUT>) c)
             .findFirst();
     }
 
-    public Optional<? extends IConnector<?, ?>> findWildcard(SignalType inputType, SignalType outputType) {
+    public Optional<? extends IConnector<?, ?>> findWildcard(
+            final SignalType inputType, final SignalType outputType) {
         return connectors.stream()
-            .filter(c -> c.inputType() == inputType && c.outputType() == outputType)
+            .filter(c -> c.inputType() == inputType
+                    && c.outputType() == outputType)
             .findFirst();
     }
 
-    public List<IConnector<?, ?>> findByInputType(SignalType inputType) {
+    public List<IConnector<?, ?>> findByInputType(final SignalType inputType) {
         return connectors.stream()
             .filter(c -> c.inputType() == inputType)
             .collect(Collectors.toList());
     }
 
-    public List<IConnector<?, ?>> findByOutputType(SignalType outputType) {
+    public List<IConnector<?, ?>> findByOutputType(
+            final SignalType outputType) {
         return connectors.stream()
             .filter(c -> c.outputType() == outputType)
             .collect(Collectors.toList());

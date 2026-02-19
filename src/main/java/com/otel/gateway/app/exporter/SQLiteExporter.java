@@ -10,29 +10,30 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 /**
- * SQLite导出器
- * 将WindowedData序列化后导出到SQLite数据库
+ * SQLite exporter for WindowedData persistence.
  *
- * <h2>职责</h2>
+ * <h2>Responsibilities</h2>
  * <ul>
- *   <li>序列化WindowedData为byte[]</li>
- *   <li>调用ITraceStorage持久化</li>
- *   <li>错误处理：失败不阻塞主流程</li>
+ *   <li>Serialize WindowedData to byte[]</li>
+ *   <li>Call ITraceStorage for persistence</li>
+ *   <li>Error handling: failures don't block main flow</li>
  * </ul>
  *
- * <h2>使用场景</h2>
+ * <h2>Use Cases</h2>
  * <ul>
- *   <li>测试环境：持久化窗口数据用于验证</li>
- *   <li>离线分析：导出后进行trace分析</li>
- *   <li>数据归档：长期存储历史窗口数据</li>
+ *   <li>Testing: persist window data for verification</li>
+ *   <li>Offline analysis: export for trace analysis</li>
+ *   <li>Data archiving: long-term storage of window data</li>
  * </ul>
  */
-public class SQLiteExporter implements IExporter {
-    private static final Logger log = LoggerFactory.getLogger(SQLiteExporter.class);
+public final class SQLiteExporter implements IExporter {
+
+    private static final Logger LOGGER =
+            LoggerFactory.getLogger(SQLiteExporter.class);
 
     private final ITraceStorage storage;
 
-    public SQLiteExporter(ITraceStorage storage) {
+    public SQLiteExporter(final ITraceStorage storage) {
         if (storage == null) {
             throw new IllegalArgumentException("storage cannot be null");
         }
@@ -45,15 +46,18 @@ public class SQLiteExporter implements IExporter {
     }
 
     @Override
-    public Mono<Boolean> export(WindowedData windowed) {
+    public Mono<Boolean> export(final WindowedData windowed) {
         if (windowed == null) {
             return Mono.just(false);
         }
 
-        return Mono.fromCallable(() -> WindowedDataSerializer.serialize(windowed))
+        return Mono.fromCallable(
+                () -> WindowedDataSerializer.serialize(windowed))
             .onErrorResume(e -> {
-                log.warn("Failed to serialize windowed {}, skipping export: {}",
-                    windowed.getKey(), e.getMessage());
+                LOGGER.warn(
+                        "Failed to serialize windowed {}, skipping: {}",
+                        windowed.getKey(),
+                        e.getMessage());
                 return Mono.just((byte[]) null);
             })
             .flatMap(serialized -> {
@@ -62,8 +66,10 @@ public class SQLiteExporter implements IExporter {
                 }
                 return storage.save(windowed.getKey().getValue(), serialized)
                     .onErrorResume(e -> {
-                        log.warn("Failed to save windowed {} to SQLite: {}",
-                                windowed.getKey(), e.getMessage());
+                        LOGGER.warn(
+                                "Failed to save windowed {} to SQLite: {}",
+                                windowed.getKey(),
+                                e.getMessage());
                         return Mono.just(false);
                     });
             })
