@@ -13,16 +13,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * 定时恢复任务 - 恢复超时的 pending 消息.
  */
-public class PendingRecoveryScheduler {
+public final class PendingRecoveryScheduler {
 
-    private static final Logger log = LoggerFactory.getLogger(PendingRecoveryScheduler.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(PendingRecoveryScheduler.class);
 
     private final IReliableWAL wal;
     private final ReliableWALConfig config;
     private final PartitionManager partitionManager;
     private final AtomicBoolean running = new AtomicBoolean(false);
 
-    public PendingRecoveryScheduler(IReliableWAL wal, ReliableWALConfig config, PartitionManager partitionManager) {
+    public PendingRecoveryScheduler(final IReliableWAL wal, final ReliableWALConfig config, final PartitionManager partitionManager) {
         this.wal = wal;
         this.config = config;
         this.partitionManager = partitionManager;
@@ -31,7 +31,7 @@ public class PendingRecoveryScheduler {
     @Scheduled(fixedRateString = "${gateway.wal.reliable.recovery-interval-ms:60000}")
     public void recoverAll() {
         if (!running.compareAndSet(false, true)) {
-            log.debug("Recovery already in progress, skipping");
+            LOGGER.debug("Recovery already in progress, skipping");
             return;
         }
 
@@ -45,7 +45,7 @@ public class PendingRecoveryScheduler {
             }
 
             if (total > 0) {
-                log.info("Recovery completed: {} messages recovered from {} partitions", total, partitions.size());
+                LOGGER.info("Recovery completed: {} messages recovered from {} partitions", total, partitions.size());
             }
         } finally {
             running.set(false);

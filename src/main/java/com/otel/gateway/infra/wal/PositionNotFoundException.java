@@ -8,7 +8,7 @@ package com.otel.gateway.infra.wal;
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
  */
-public class PositionNotFoundException extends RuntimeException {
+public final class PositionNotFoundException extends RuntimeException {
 
     /**
      * 构造位置未找到异常

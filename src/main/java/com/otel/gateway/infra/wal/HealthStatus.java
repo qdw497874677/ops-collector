@@ -8,7 +8,7 @@ package com.otel.gateway.infra.wal;
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
  */
-public class HealthStatus {
+public final class HealthStatus {
 
     private final boolean healthy;
     private final String message;

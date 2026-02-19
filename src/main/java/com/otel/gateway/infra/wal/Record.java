@@ -10,7 +10,7 @@ import com.otel.gateway.domain.model.Position;
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
  */
-public class Record {
+public final class Record {
 
     private final Position position;
     private final byte[] data;

@@ -11,22 +11,22 @@ import org.slf4j.LoggerFactory;
  * WAL 事件订阅器 - 订阅持久化成功事件，执行 ACK
  * 位置: infra/wal/ReliableWALSubscriber.java
  */
-public class ReliableWALSubscriber {
+public final class ReliableWALSubscriber {
 
-    private static final Logger log = LoggerFactory.getLogger(ReliableWALSubscriber.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(ReliableWALSubscriber.class);
 
     private final IReliableWAL wal;
 
-    public ReliableWALSubscriber(EventBus eventBus, IReliableWAL wal) {
+    public ReliableWALSubscriber(final EventBus eventBus, final IReliableWAL wal) {
         this.wal = wal;
         eventBus.subscribe(PersistSuccessEvent.class, this::handleEvent);
-        log.info("ReliableWALSubscriber registered");
+        LOGGER.info("ReliableWALSubscriber registered");
     }
 
-    private void handleEvent(PersistSuccessEvent event) {
+    private void handleEvent(final PersistSuccessEvent event) {
         boolean success = wal.ack(event.getPartitionId(), event.getRawData());
         if (!success) {
-            log.warn("Ack returned false for partition={}, message may have been recovered",
+            LOGGER.warn("Ack returned false for partition={}, message may have been recovered",
                      event.getPartitionId());
         }
     }

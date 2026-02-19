@@ -8,7 +8,7 @@ package com.otel.gateway.infra.wal;
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
  */
-public class WALFullException extends RuntimeException {
+public final class WALFullException extends RuntimeException {
 
     /**
      * 构造WAL满载异常

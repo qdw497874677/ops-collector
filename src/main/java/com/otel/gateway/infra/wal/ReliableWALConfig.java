@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * 可靠 WAL 配置属性.
  */
 @ConfigurationProperties(prefix = "gateway.wal.reliable")
-public class ReliableWALConfig {
+public final class ReliableWALConfig {
 
     /** 是否启用可靠消费. */
     private boolean enabled = true;
@@ -23,18 +23,18 @@ public class ReliableWALConfig {
     /** WAL key 前缀. */
     private String keyPrefix = "otel:wal";
 
-    public boolean isEnabled() { return enabled; }
-    public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    public final boolean isEnabled() { return enabled; }
+    public final void setEnabled(final boolean enabled) { this.enabled = enabled; }
 
-    public long getRecoveryIntervalMs() { return recoveryIntervalMs; }
-    public void setRecoveryIntervalMs(long recoveryIntervalMs) { this.recoveryIntervalMs = recoveryIntervalMs; }
+    public final long getRecoveryIntervalMs() { return recoveryIntervalMs; }
+    public final void setRecoveryIntervalMs(final long recoveryIntervalMs) { this.recoveryIntervalMs = recoveryIntervalMs; }
 
-    public long getPendingTimeoutMs() { return pendingTimeoutMs; }
-    public void setPendingTimeoutMs(long pendingTimeoutMs) { this.pendingTimeoutMs = pendingTimeoutMs; }
+    public final long getPendingTimeoutMs() { return pendingTimeoutMs; }
+    public final void setPendingTimeoutMs(final long pendingTimeoutMs) { this.pendingTimeoutMs = pendingTimeoutMs; }
 
-    public int getMaxRecoverPerRun() { return maxRecoverPerRun; }
-    public void setMaxRecoverPerRun(int maxRecoverPerRun) { this.maxRecoverPerRun = maxRecoverPerRun; }
+    public final int getMaxRecoverPerRun() { return maxRecoverPerRun; }
+    public final void setMaxRecoverPerRun(final int maxRecoverPerRun) { this.maxRecoverPerRun = maxRecoverPerRun; }
 
-    public String getKeyPrefix() { return keyPrefix; }
-    public void setKeyPrefix(String keyPrefix) { this.keyPrefix = keyPrefix; }
+    public final String getKeyPrefix() { return keyPrefix; }
+    public final void setKeyPrefix(final String keyPrefix) { this.keyPrefix = keyPrefix; }
 }

@@ -13,15 +13,15 @@ import java.util.List;
 /**
  * 启动时恢复 - 恢复上次未处理完的 pending 消息.
  */
-public class StartupRecoveryListener implements ApplicationListener<ContextRefreshedEvent> {
+public final class StartupRecoveryListener implements ApplicationListener<ContextRefreshedEvent> {
 
-    private static final Logger log = LoggerFactory.getLogger(StartupRecoveryListener.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(StartupRecoveryListener.class);
 
     private final IReliableWAL wal;
     private final ReliableWALConfig config;
     private final PartitionManager partitionManager;
 
-    public StartupRecoveryListener(IReliableWAL wal, ReliableWALConfig config, PartitionManager partitionManager) {
+    public StartupRecoveryListener(final IReliableWAL wal, final ReliableWALConfig config, final PartitionManager partitionManager) {
         this.wal = wal;
         this.config = config;
         this.partitionManager = partitionManager;
@@ -29,7 +29,7 @@ public class StartupRecoveryListener implements ApplicationListener<ContextRefre
 
     @Override
     public void onApplicationEvent(ContextRefreshedEvent event) {
-        log.info("Starting pending message recovery on startup...");
+        LOGGER.info("Starting pending message recovery on startup...");
 
         long threshold = Long.MAX_VALUE;
         List<Integer> partitions = partitionManager.getMyPartitions();
@@ -39,6 +39,6 @@ public class StartupRecoveryListener implements ApplicationListener<ContextRefre
             total += wal.recoverPending(partitionId, threshold);
         }
 
-        log.info("Startup recovery completed: {} pending messages recovered", total);
+        LOGGER.info("Startup recovery completed: {} pending messages recovered", total);
     }
 }

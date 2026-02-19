@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
  */
-public class MemoryWAL implements IWAL {
+public final class MemoryWAL implements IWAL {
     private static final double HEALTH_THRESHOLD = 0.9;
 
     private final long maxMemoryBytes;
@@ -48,7 +48,7 @@ public class MemoryWAL implements IWAL {
     }
 
     @Override
-    public CompletableFuture<Position> append(byte[] data) {
+    public CompletableFuture<Position> append(final byte[] data) {
         return CompletableFuture.supplyAsync(() -> {
             ensureOpen();
 
@@ -75,7 +75,7 @@ public class MemoryWAL implements IWAL {
     }
 
     @Override
-    public CompletableFuture<List<Record>> read(Position position, int limit) {
+    public CompletableFuture<List<Record>> read(final Position position, final int limit) {
         return CompletableFuture.supplyAsync(() -> {
             ensureOpen();
 
@@ -95,7 +95,7 @@ public class MemoryWAL implements IWAL {
     }
 
     @Override
-    public CompletableFuture<Position> ack(Position position) {
+    public CompletableFuture<Position> ack(final Position position) {
         return CompletableFuture.supplyAsync(() -> {
             ensureOpen();
 
@@ -118,7 +118,7 @@ public class MemoryWAL implements IWAL {
     }
 
     @Override
-    public CompletableFuture<Void> saveState(String key, byte[] state) {
+    public CompletableFuture<Void> saveState(final String key, final byte[] state) {
         return CompletableFuture.runAsync(() -> {
             ensureOpen();
             stateStore.put(key, state);
@@ -126,7 +126,7 @@ public class MemoryWAL implements IWAL {
     }
 
     @Override
-    public CompletableFuture<byte[]> loadState(String key) {
+    public CompletableFuture<byte[]> loadState(final String key) {
         return CompletableFuture.supplyAsync(() -> {
             ensureOpen();
             return stateStore.get(key);

@@ -8,7 +8,7 @@ import io.micrometer.core.instrument.MeterRegistry;
  *
  * <p>用于记录 fetch、ack、recover 操作的监控指标。</p>
  */
-public class ReliableWALMetrics {
+public final class ReliableWALMetrics {
 
     private final Counter fetchCounter;
     private final Counter fetchErrorCounter;
@@ -18,7 +18,7 @@ public class ReliableWALMetrics {
     private final Counter recoveryCounter;
     private final Counter recoveryErrorCounter;
 
-    public ReliableWALMetrics(MeterRegistry registry) {
+    public ReliableWALMetrics(final MeterRegistry registry) {
         this.fetchCounter =
                 Counter.builder("wal.fetch.count")
                         .description("Number of WAL fetch operations")
@@ -56,31 +56,31 @@ public class ReliableWALMetrics {
                         .register(registry);
     }
 
-    public void recordFetch(int partitionId) {
+    public void recordFetch(final int partitionId) {
         fetchCounter.increment();
     }
 
-    public void recordFetchError(int partitionId) {
+    public void recordFetchError(final int partitionId) {
         fetchErrorCounter.increment();
     }
 
-    public void recordAck(int partitionId) {
+    public void recordAck(final int partitionId) {
         ackCounter.increment();
     }
 
-    public void recordAckMiss(int partitionId) {
+    public void recordAckMiss(final int partitionId) {
         ackMissCounter.increment();
     }
 
-    public void recordAckError(int partitionId) {
+    public void recordAckError(final int partitionId) {
         ackErrorCounter.increment();
     }
 
-    public void recordRecovery(int partitionId, int count) {
+    public void recordRecovery(final int partitionId, final int count) {
         recoveryCounter.increment(count);
     }
 
-    public void recordRecoveryError(int partitionId) {
+    public void recordRecoveryError(final int partitionId) {
         recoveryErrorCounter.increment();
     }
 }

@@ -4,13 +4,13 @@ package com.otel.gateway.infra.wal;
  * WAL Factory
  * COLA: Factory Pattern
  */
-public class WALFactory {
+public final class WALFactory {
 
     public enum WALType {
         MEMORY
     }
 
-    public static IWAL create(WALType type, WALConfig config) {
+    public static IWAL create(final WALType type, final WALConfig config) {
         switch (type) {
             case MEMORY:
                 if (config.getExecutor() != null) {
