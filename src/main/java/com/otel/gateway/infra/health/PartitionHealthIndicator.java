@@ -4,7 +4,6 @@ import com.otel.gateway.app.partition.HeartbeatScheduler;
 import com.otel.gateway.app.partition.PartitionManager;
 import com.otel.gateway.infra.redis.RedisCircuitBreaker;
 import com.otel.gateway.infra.redis.RedisInstanceRegistry;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.actuate.health.Health;
@@ -15,21 +14,27 @@ import org.springframework.stereotype.Component;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * Partition health indicator.
+ */
 @Component
-@ConditionalOnProperty(prefix = "gateway.wal", name = "auto-partitioning", havingValue = "true")
-public class PartitionHealthIndicator implements HealthIndicator {
+@ConditionalOnProperty(prefix = "gateway.wal",
+    name = "auto-partitioning",
+    havingValue = "true")
+public final class PartitionHealthIndicator implements HealthIndicator {
 
-    private static final Logger logger = LoggerFactory.getLogger(PartitionHealthIndicator.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(
+        PartitionHealthIndicator.class);
 
     private final PartitionManager partitionManager;
     private final HeartbeatScheduler heartbeatScheduler;
     private final RedisInstanceRegistry registry;
     private final RedisCircuitBreaker circuitBreaker;
 
-    public PartitionHealthIndicator(PartitionManager partitionManager,
-                                    HeartbeatScheduler heartbeatScheduler,
-                                    RedisInstanceRegistry registry,
-                                    RedisCircuitBreaker circuitBreaker) {
+    public PartitionHealthIndicator(final PartitionManager partitionManager,
+            final HeartbeatScheduler heartbeatScheduler,
+            final RedisInstanceRegistry registry,
+            final RedisCircuitBreaker circuitBreaker) {
         this.partitionManager = partitionManager;
         this.heartbeatScheduler = heartbeatScheduler;
         this.registry = registry;
@@ -49,7 +54,7 @@ public class PartitionHealthIndicator implements HealthIndicator {
 
             return Health.up().withDetails(details).build();
         } catch (Exception e) {
-            logger.error("Partition health check failed", e);
+            LOGGER.error("Partition health check failed", e);
             details.put("error", e.getMessage());
             return Health.down().withDetails(details).build();
         }

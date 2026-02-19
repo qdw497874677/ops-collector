@@ -12,34 +12,32 @@ import org.slf4j.LoggerFactory;
 import java.util.Set;
 
 /**
- * Redis实例注册表
- * COLA: Infrastructure层
- *
- * <p>使用Redis Set + TTL实现实例注册和心跳续约。</p>
- *
- * <p>Redis数据结构：</p>
- * <ul>
- *   <li>Set: wal:instances - 存储所有活跃实例ID</li>
- *   <li>String: wal:instance:{instanceId}:heartbeat (TTL 10s) - 心跳键</li>
- * </ul>
+ * Redis instance registry.
+ * Uses Redis Set + TTL for instance registration and heartbeat renewal.
  */
 public final class RedisInstanceRegistry {
 
-    private static final Logger LOGGER =
-        LoggerFactory.getLogger(RedisInstanceRegistry.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(
+        RedisInstanceRegistry.class);
 
     private final RedisClient redisClient;
-    private final GenericObjectPool<StatefulRedisConnection<String, String>> connectionPool;
-    private final GenericObjectPoolConfig<StatefulRedisConnection<String, String>> poolConfig;
+    private final GenericObjectPool<StatefulRedisConnection<String, String>>
+        connectionPool;
+    private final GenericObjectPoolConfig<
+        StatefulRedisConnection<String, String>>
+        poolConfig;
     private final String instanceSetKey;
     private final String heartbeatKeyPrefix;
     private final long heartbeatTtlSeconds;
 
-    public RedisInstanceRegistry(final RedisClient redisClient, final String instanceSetKey) {
+    public RedisInstanceRegistry(final RedisClient redisClient,
+            final String instanceSetKey) {
         this(redisClient, instanceSetKey, 10L);
     }
 
-    public RedisInstanceRegistry(final RedisClient redisClient, final String instanceSetKey, final long heartbeatTtlSeconds) {
+    public RedisInstanceRegistry(final RedisClient redisClient,
+            final String instanceSetKey,
+            final long heartbeatTtlSeconds) {
         this.redisClient = redisClient;
         this.instanceSetKey = instanceSetKey;
         this.heartbeatTtlSeconds = heartbeatTtlSeconds;
@@ -61,22 +59,22 @@ public final class RedisInstanceRegistry {
     }
 
     /**
-     * 注册实例并创建心跳
+     * Register instance and create heartbeat.
      *
-     * @param instanceId 实例ID
-     * @throws RegistryException 注册失败时抛出
+     * @param instanceId instance ID
      */
     public void register(final String instanceId) {
-        try (StatefulRedisConnection<String, String> conn = connectionPool.borrowObject()) {
+        try (StatefulRedisConnection<String, String> conn =
+                connectionPool.borrowObject()) {
             conn.sync().sadd(instanceSetKey, instanceId);
             String heartbeatKey = getHeartbeatKey(instanceId);
-            conn.sync(
-                ).set(heartbeatKey,
+            conn.sync().set(heartbeatKey,
                 String.valueOf(System.currentTimeMillis()));
             conn.sync().expire(heartbeatKey, heartbeatTtlSeconds);
             LOGGER.info("Registered instance: {}", instanceId);
         } catch (Exception e) {
-            LOGGER.error("Failed to register instance: {}", instanceId, e);
+            LOGGER.error("Failed to register instance: {}",
+                instanceId, e);
             throw new RuntimeException(
                 "Failed to register instance: " + instanceId,
                 e);
@@ -84,12 +82,13 @@ public final class RedisInstanceRegistry {
     }
 
     /**
-     * 续约心跳
+     * Renew heartbeat.
      *
-     * @param instanceId 实例ID
+     * @param instanceId instance ID
      */
     public void renew(final String instanceId) {
-        try (StatefulRedisConnection<String, String> conn = connectionPool.borrowObject()) {
+        try (StatefulRedisConnection<String, String> conn =
+                connectionPool.borrowObject()) {
             String heartbeatKey = getHeartbeatKey(instanceId);
             conn.sync().expire(heartbeatKey, heartbeatTtlSeconds);
             LOGGER.debug("Renewed heartbeat for instance: {}", instanceId);
@@ -105,10 +104,11 @@ public final class RedisInstanceRegistry {
     }
 
     /**
-     * 清理过期实例
+     * Cleanup expired instances.
      */
     public void cleanupExpired() {
-        try (StatefulRedisConnection<String, String> conn = connectionPool.borrowObject()) {
+        try (StatefulRedisConnection<String, String> conn =
+                connectionPool.borrowObject()) {
             Set<String> instances = conn.sync().smembers(instanceSetKey);
             for (String instanceId : instances) {
                 String heartbeatKey = getHeartbeatKey(instanceId);
@@ -127,12 +127,13 @@ public final class RedisInstanceRegistry {
     }
 
     /**
-     * 获取所有活跃实例
+     * Get all active instances.
      *
-     * @return 实例ID集合
+     * @return set of instance IDs
      */
     public Set<String> getAllInstances() {
-        try (StatefulRedisConnection<String, String> conn = connectionPool.borrowObject()) {
+        try (StatefulRedisConnection<String, String> conn =
+                connectionPool.borrowObject()) {
             return conn.sync().smembers(instanceSetKey);
         } catch (Exception e) {
             LOGGER.error("Failed to get all instances", e);
@@ -141,9 +142,9 @@ public final class RedisInstanceRegistry {
     }
 
     /**
-     * 获取实例总数
+     * Get total instance count.
      *
-     * @return 实例数量
+     * @return instance count
      */
     public int getTotalInstances() {
         Set<String> instances = getAllInstances();
@@ -151,7 +152,7 @@ public final class RedisInstanceRegistry {
     }
 
     /**
-     * 关闭注册表
+     * Close the registry.
      */
     public void close() {
         connectionPool.close();

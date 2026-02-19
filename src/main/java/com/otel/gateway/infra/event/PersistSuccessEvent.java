@@ -1,16 +1,18 @@
 package com.otel.gateway.infra.event;
 
 /**
- * 持久化成功事件
+ * Persist success event.
  */
-public class PersistSuccessEvent {
+public final class PersistSuccessEvent {
 
     private final int partitionId;
     private final byte[] rawData;
     private final long fetchTime;
     private final long timestamp;
 
-    public PersistSuccessEvent(int partitionId, byte[] rawData, long fetchTime) {
+    public PersistSuccessEvent(final int partitionId,
+            final byte[] rawData,
+            final long fetchTime) {
         this.partitionId = partitionId;
         this.rawData = rawData;
         this.fetchTime = fetchTime;

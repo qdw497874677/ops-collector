@@ -2,7 +2,6 @@ package com.otel.gateway.infra.redis;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
-import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -10,10 +9,14 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.util.function.Supplier;
 
+/**
+ * Redis circuit breaker.
+ */
 @Component
-public class RedisCircuitBreaker {
+public final class RedisCircuitBreaker {
 
-    private static final Logger logger = LoggerFactory.getLogger(RedisCircuitBreaker.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(
+        RedisCircuitBreaker.class);
     private final CircuitBreaker circuitBreaker;
 
     public RedisCircuitBreaker() {
@@ -25,11 +28,12 @@ public class RedisCircuitBreaker {
             .build();
 
         this.circuitBreaker = CircuitBreaker.of("redis", config);
-        logger.info("RedisCircuitBreaker initialized");
+        LOGGER.info("RedisCircuitBreaker initialized");
     }
 
-    public <T> T execute(Supplier<T> supplier) {
-        return CircuitBreaker.decorateSupplier(circuitBreaker, supplier).get();
+    public <T> T execute(final Supplier<T> supplier) {
+        return CircuitBreaker.decorateSupplier(circuitBreaker, supplier)
+            .get();
     }
 
     public CircuitBreaker.State getState() {

@@ -7,10 +7,18 @@ import java.util.Objects;
  * Uses Builder pattern for immutability and thread safety.
  */
 public final class OTLPGrpcExporterConfig {
+    /** 默认OTLP gRPC端口. */
+    private static final int DEFAULT_PORT = 4317;
+    /** 默认超时时间. */
+    private static final int DEFAULT_TIMEOUT = 30;
 
+    /** 主机地址. */
     private final String host;
+    /** 端口. */
     private final int port;
+    /** 超时时间. */
     private final int timeout;
+    /** 超时单位. */
     private final String unit;
 
     private OTLPGrpcExporterConfig(final Builder builder) {
@@ -28,18 +36,34 @@ public final class OTLPGrpcExporterConfig {
         return new Builder();
     }
 
+    /**
+     * 获取主机地址.
+     * @return 主机地址
+     */
     public String getHost() {
         return host;
     }
 
+    /**
+     * 获取端口.
+     * @return 端口
+     */
     public int getPort() {
         return port;
     }
 
+    /**
+     * 获取超时时间.
+     * @return 超时时间
+     */
     public int getTimeout() {
         return timeout;
     }
 
+    /**
+     * 获取超时单位.
+     * @return 超时单位
+     */
     public String getUnit() {
         return unit;
     }
@@ -52,7 +76,7 @@ public final class OTLPGrpcExporterConfig {
         if (o == null || getClass() != o.getClass()) {
             return false;
         }
-        OTLPGrpcExporterConfig that = (OTLPGrpcExporterConfig) o;
+        final OTLPGrpcExporterConfig that = (OTLPGrpcExporterConfig) o;
         return port == that.port
                 && timeout == that.timeout
                 && Objects.equals(host, that.host)
@@ -78,29 +102,52 @@ public final class OTLPGrpcExporterConfig {
      * Builder for OTLPGrpcExporterConfig.
      */
     public static final class Builder {
-
+        /** 主机地址. */
         private String host = "localhost";
-        private int port = 4317;
-        private int timeout = 30;
+        /** 端口. */
+        private int port = DEFAULT_PORT;
+        /** 超时时间. */
+        private int timeout = DEFAULT_TIMEOUT;
+        /** 超时单位. */
         private String unit = "SECONDS";
 
-        public Builder host(final String host) {
-            this.host = host;
+        /**
+         * 设置主机地址.
+         * @param h 主机地址
+         * @return this
+         */
+        public Builder host(final String h) {
+            this.host = h;
             return this;
         }
 
-        public Builder port(final int port) {
-            this.port = port;
+        /**
+         * 设置端口.
+         * @param p 端口
+         * @return this
+         */
+        public Builder port(final int p) {
+            this.port = p;
             return this;
         }
 
-        public Builder timeout(final int timeout) {
-            this.timeout = timeout;
+        /**
+         * 设置超时时间.
+         * @param t 超时时间
+         * @return this
+         */
+        public Builder timeout(final int t) {
+            this.timeout = t;
             return this;
         }
 
-        public Builder unit(final String unit) {
-            this.unit = unit;
+        /**
+         * 设置超时单位.
+         * @param u 超时单位
+         * @return this
+         */
+        public Builder unit(final String u) {
+            this.unit = u;
             return this;
         }
 

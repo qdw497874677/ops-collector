@@ -7,6 +7,17 @@ import java.util.concurrent.Executor;
  * COLA: 配置对象
  */
 public final class WALConfig {
+    /** Redis默认端口. */
+    private static final int DEFAULT_REDIS_PORT = 6379;
+    /** 1MB. */
+    private static final long ONE_MIB = 1024 * 1024;
+    /** 1GB. */
+    private static final long ONE_GIB = ONE_MIB * 1024;
+    /** 默认心跳间隔（秒）. */
+    private static final long DEFAULT_HEARTBEAT_INTERVAL = 5;
+    /** 默认分区数. */
+    private static final int DEFAULT_PARTITION_COUNT = 16;
+
     /** Redis主机地址. */
     private final String host;
     /** Redis端口. */
@@ -135,17 +146,27 @@ public final class WALConfig {
      * Builder模式构建WALConfig.
      */
     public static class Builder {
+        /** Redis主机地址. */
         private String host = "localhost";
-        private int port = 6379;
+        /** Redis端口. */
+        private int port = DEFAULT_REDIS_PORT;
+        /** Redis key前缀. */
         private String keyPrefix = "otel:wal";
-        private long maxMemoryBytes = 1024 * 1024 * 1024;
+        /** 最大内存字节数. */
+        private long maxMemoryBytes = ONE_GIB;
+        /** 异步执行器. */
         private Executor executor;
 
+        /** 是否启用自动分区模式. */
         private boolean autoPartitioning = false;
+        /** 实例ID（自动分区模式下使用）. */
         private String instanceId;
+        /** 实例集合Redis key. */
         private String instanceSetKey = "wal:instances";
-        private long heartbeatIntervalSeconds = 5;
-        private int partitionCount = 16;
+        /** 心跳间隔（秒）. */
+        private long heartbeatIntervalSeconds = DEFAULT_HEARTBEAT_INTERVAL;
+        /** 分区总数. */
+        private int partitionCount = DEFAULT_PARTITION_COUNT;
 
         /**
          * 设置Redis主机地址.
@@ -199,7 +220,7 @@ public final class WALConfig {
 
         /**
          * 设置是否启用自动分区模式.
-         * @param autoPartitioning true启用自动分区，false使用手动模式
+         * @param autoPartitioning 是否启用自动分区
          * @return this
          */
         public Builder autoPartitioning(final boolean autoPartitioning) {
@@ -229,21 +250,21 @@ public final class WALConfig {
 
         /**
          * 设置心跳间隔（秒）.
-         * @param heartbeatIntervalSeconds 心跳间隔秒数
+         * @param interval 心跳间隔秒数
          * @return this
          */
-        public Builder heartbeatIntervalSeconds(final long heartbeatIntervalSeconds) {
-            this.heartbeatIntervalSeconds = heartbeatIntervalSeconds;
+        public Builder heartbeatIntervalSeconds(final long interval) {
+            this.heartbeatIntervalSeconds = interval;
             return this;
         }
 
         /**
          * 设置分区总数.
-         * @param partitionCount 分区总数
+         * @param partition 分区总数
          * @return this
          */
-        public Builder partitionCount(final int partitionCount) {
-            this.partitionCount = partitionCount;
+        public Builder partitionCount(final int partition) {
+            this.partitionCount = partition;
             return this;
         }
 

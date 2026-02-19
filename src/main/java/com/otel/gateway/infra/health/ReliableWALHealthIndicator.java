@@ -14,24 +14,27 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 可靠 WAL 健康检查.
+ * Reliable WAL health indicator.
  */
 @Component
 @ConditionalOnBean(IReliableWAL.class)
-@ConditionalOnProperty(prefix = "gateway.wal.reliable", name = "enabled",
-        havingValue = "true", matchIfMissing = true)
-public class ReliableWALHealthIndicator implements HealthIndicator {
+@ConditionalOnProperty(prefix = "gateway.wal.reliable",
+    name = "enabled",
+    havingValue = "true",
+    matchIfMissing = true)
+public final class ReliableWALHealthIndicator implements HealthIndicator {
 
-    private static final Logger log = LoggerFactory.getLogger(ReliableWALHealthIndicator.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(
+        ReliableWALHealthIndicator.class);
     private static final long PENDING_WARN_THRESHOLD = 1000;
 
     private final IReliableWAL wal;
     private final ReliableWALConfig config;
     private final List<Integer> partitions;
 
-    public ReliableWALHealthIndicator(IReliableWAL wal,
-                                      ReliableWALConfig config,
-                                      PartitionManager partitionManager) {
+    public ReliableWALHealthIndicator(final IReliableWAL wal,
+            final ReliableWALConfig config,
+            final PartitionManager partitionManager) {
         this.wal = wal;
         this.config = config;
         this.partitions = partitionManager.getMyPartitions();
@@ -46,18 +49,20 @@ public class ReliableWALHealthIndicator implements HealthIndicator {
             long pendingSize = wal.getPendingSize(partitionId);
             totalPending += pendingSize;
 
-            builder.withDetail("partition." + partitionId + ".pending", pendingSize);
+            String key = "partition." + partitionId + ".pending";
+            builder.withDetail(key, pendingSize);
 
             if (pendingSize > PENDING_WARN_THRESHOLD) {
-                builder = builder.down()
-                        .withDetail("partition." + partitionId + ".warning", "High pending size");
+                builder = builder.down();
+                String warnKey = "partition." + partitionId + ".warning";
+                builder.withDetail(warnKey, "High pending size");
             }
         }
 
         return builder
-                .withDetail("totalPending", totalPending)
-                .withDetail("partitions", partitions.size())
-                .withDetail("pendingTimeoutMs", config.getPendingTimeoutMs())
-                .build();
+            .withDetail("totalPending", totalPending)
+            .withDetail("partitions", partitions.size())
+            .withDetail("pendingTimeoutMs", config.getPendingTimeoutMs())
+            .build();
     }
 }

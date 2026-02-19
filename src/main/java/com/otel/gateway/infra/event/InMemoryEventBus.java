@@ -11,25 +11,27 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * 内存事件总线（默认实现）
- * 位置: infra/event/InMemoryEventBus.java
+ * In-memory event bus implementation.
  */
 @Component
-public class InMemoryEventBus implements EventBus {
+public final class InMemoryEventBus implements EventBus {
 
-    private static final Logger log = LoggerFactory.getLogger(InMemoryEventBus.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(
+        InMemoryEventBus.class);
 
-    private final Map<Class<?>, List<Consumer<Object>>> subscribers = new ConcurrentHashMap<>();
+    private final Map<Class<?>, List<Consumer<Object>>> subscribers =
+        new ConcurrentHashMap<>();
 
     @Override
-    public void publish(Object event) {
+    public void publish(final Object event) {
         List<Consumer<Object>> handlers = subscribers.get(event.getClass());
         if (handlers != null) {
             handlers.forEach(h -> {
                 try {
                     h.accept(event);
                 } catch (Exception e) {
-                    log.error("Event handler failed: {}", event.getClass(), e);
+                    LOGGER.error("Event handler failed: {}",
+                        event.getClass(), e);
                 }
             });
         }
@@ -37,8 +39,10 @@ public class InMemoryEventBus implements EventBus {
 
     @Override
     @SuppressWarnings("unchecked")
-    public <T> void subscribe(Class<T> eventType, Consumer<T> handler) {
-        subscribers.computeIfAbsent(eventType, k -> new CopyOnWriteArrayList<>())
+    public <T> void subscribe(final Class<T> eventType,
+            final Consumer<T> handler) {
+        subscribers.computeIfAbsent(eventType,
+            k -> new CopyOnWriteArrayList<>())
                    .add((Consumer<Object>) handler);
     }
 }

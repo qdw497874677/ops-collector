@@ -9,25 +9,24 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 内存Position仓储实现
- * COLA: Infrastructure层实现
- *
- * <p>基于内存的Position存储，适用于单实例和测试环境。</p>
+ * Memory position repository implementation.
  *
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
  */
-public class MemoryPositionRepository implements IPositionRepository {
+public final class MemoryPositionRepository implements IPositionRepository {
 
-    private static final Logger logger = LoggerFactory.getLogger(MemoryPositionRepository.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(
+        MemoryPositionRepository.class);
 
-    private final AtomicReference<Position> lastPosition = new AtomicReference<>();
+    private final AtomicReference<Position> lastPosition =
+        new AtomicReference<>();
 
     @Override
-    public CompletableFuture<Void> save(Position position) {
+    public CompletableFuture<Void> save(final Position position) {
         return CompletableFuture.runAsync(() -> {
             lastPosition.set(position);
-            logger.debug("Saved position: {}", position);
+            LOGGER.debug("Saved position: {}", position);
         });
     }
 
@@ -35,7 +34,7 @@ public class MemoryPositionRepository implements IPositionRepository {
     public CompletableFuture<Position> load() {
         return CompletableFuture.supplyAsync(() -> {
             Position pos = lastPosition.get();
-            logger.debug("Loaded position: {}", pos);
+            LOGGER.debug("Loaded position: {}", pos);
             return pos;
         });
     }

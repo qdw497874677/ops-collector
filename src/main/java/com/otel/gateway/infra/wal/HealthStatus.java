@@ -1,7 +1,7 @@
 package com.otel.gateway.infra.wal;
 
 /**
- * WAL健康状态
+ * WAL健康状态.
  *
  * <p>表示WAL的当前健康状态，包括是否健康、状态消息、已使用大小和最大容量。</p>
  *
@@ -9,29 +9,36 @@ package com.otel.gateway.infra.wal;
  * @since 1.0.0
  */
 public final class HealthStatus {
-
+    /** 是否健康. */
     private final boolean healthy;
+    /** 状态消息. */
     private final String message;
+    /** 已使用大小（字节）. */
     private final long usedSize;
+    /** 最大容量（字节）. */
     private final long maxSize;
 
     /**
-     * 构造健康状态对象
+     * 构造健康状态对象.
      *
      * @param healthy 是否健康
-     * @param message 状态消息
-     * @param usedSize 已使用大小（字节）
-     * @param maxSize 最大容量（字节）
+     * @param msg 状态消息
+     * @param used 已使用大小（字节）
+     * @param max 最大容量（字节）
      */
-    public HealthStatus(boolean healthy, String message, long usedSize, long maxSize) {
+    public HealthStatus(
+            final boolean healthy,
+            final String msg,
+            final long used,
+            final long max) {
         this.healthy = healthy;
-        this.message = message;
-        this.usedSize = usedSize;
-        this.maxSize = maxSize;
+        this.message = msg;
+        this.usedSize = used;
+        this.maxSize = max;
     }
 
     /**
-     * 检查是否健康
+     * 检查是否健康.
      *
      * @return true表示健康，false表示不健康
      */
@@ -40,7 +47,7 @@ public final class HealthStatus {
     }
 
     /**
-     * 获取状态消息
+     * 获取状态消息.
      *
      * @return 状态消息
      */
@@ -49,7 +56,7 @@ public final class HealthStatus {
     }
 
     /**
-     * 获取已使用大小
+     * 获取已使用大小.
      *
      * @return 已使用字节数
      */
@@ -58,7 +65,7 @@ public final class HealthStatus {
     }
 
     /**
-     * 获取最大容量
+     * 获取最大容量.
      *
      * @return 最大容量字节数
      */
@@ -67,7 +74,7 @@ public final class HealthStatus {
     }
 
     /**
-     * 获取使用率百分比
+     * 获取使用率百分比.
      *
      * @return 使用率（0-100）
      */
