@@ -10,58 +10,63 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 
 /**
- * WindowedData序列化器。
+ * WindowedData serializer.
  *
- * <p>将窗口化数据序列化为字节，用于持久化。</p>
+ * <p>Serializes windowed data to bytes for persistence.</p>
  *
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
  */
-public class WindowedDataSerializer {
-    /** 日志记录器. */
-    private static final Logger log = LoggerFactory.getLogger(WindowedDataSerializer.class);
-    /** JSON映射器. */
-    private static final ObjectMapper objectMapper = new ObjectMapper()
+public final class WindowedDataSerializer {
+    /** Logger. */
+    private static final Logger LOGGER = LoggerFactory.getLogger(
+            WindowedDataSerializer.class);
+    /** JSON mapper. */
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
             .registerModule(new Jdk8Module())
             .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
 
+    private WindowedDataSerializer() {
+    }
+
     /**
-     * 序列化窗口化数据为字节数组。
+     * Serializes windowed data to byte array.
      *
-     * @param windowed 窗口化数据
-     * @return 字节数组
-     * @throws IllegalArgumentException 如果windowed为null
-     * @throws RuntimeException 如果序列化失败
+     * @param windowed windowed data
+     * @return byte array
+     * @throws IllegalArgumentException if windowed is null
+     * @throws RuntimeException if serialization fails
      */
-    public static byte[] serialize(WindowedData windowed) {
+    public static byte[] serialize(final WindowedData windowed) {
         if (windowed == null) {
             throw new IllegalArgumentException("WindowedData cannot be null");
         }
 
         try {
-            return objectMapper.writeValueAsBytes(windowed);
+            return OBJECT_MAPPER.writeValueAsBytes(windowed);
         } catch (IOException e) {
-            log.error("Failed to serialize WindowedData: {}", windowed.getKey(), e);
+            LOGGER.error("Failed to serialize WindowedData: {}",
+                    windowed.getKey(), e);
             throw new RuntimeException("Serialization failed", e);
         }
     }
 
     /**
-     * 从字节数组反序列化窗口化数据。
+     * Deserializes windowed data from byte array.
      *
-     * @param data 字节数组
-     * @return 窗口化数据，如果data为null或空则返回null
-     * @throws RuntimeException 如果反序列化失败
+     * @param data byte array
+     * @return windowed data, returns null if data is null or empty
+     * @throws RuntimeException if deserialization fails
      */
-    public static WindowedData deserialize(byte[] data) {
+    public static WindowedData deserialize(final byte[] data) {
         if (data == null || data.length == 0) {
             return null;
         }
 
         try {
-            return objectMapper.readValue(data, WindowedData.class);
+            return OBJECT_MAPPER.readValue(data, WindowedData.class);
         } catch (IOException e) {
-            log.error("Failed to deserialize WindowedData", e);
+            LOGGER.error("Failed to deserialize WindowedData", e);
             throw new RuntimeException("Deserialization failed", e);
         }
     }

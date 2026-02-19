@@ -1,95 +1,99 @@
 package com.otel.gateway.app.service;
 
-import com.otel.gateway.domain.model.WindowedData;
 import com.otel.gateway.domain.model.DataPoint;
+import com.otel.gateway.domain.model.WindowedData;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * 窗口引擎接口
- * COLA: App层接口定义
+ * Window engine interface.
+ * COLA: App layer interface definition.
  *
- * <p>该接口定义了流式窗口处理的核心操作，用于对数据流进行窗口化处理。</p>
+ * <p>This interface defines the core operations for streaming window
+ * processing, used to window data streams.</p>
  *
- * <h2>职责</h2>
+ * <h2>Responsibilities</h2>
  * <ul>
- *   <li>处理连续的数据流并生成窗口化结果</li>
- *   <li>维护水印位置以支持延迟数据处理</li>
- *   <li>提供优雅关闭机制</li>
+ *   <li>Process continuous data streams and generate windowed results</li>
+ *   <li>Maintain watermark position for late data handling</li>
+ *   <li>Provide graceful shutdown mechanism</li>
  * </ul>
  *
- * <h2>使用示例</h2>
+ * <h2>Usage Example</h2>
  * <pre>{@code
  * IWindowEngine engine = serviceProvider.getWindowEngine();
  * Flux<WindowedData> windowed = engine.process(dataStream);
  * windowed.subscribe(data -> System.out.println("Window: " + data));
  * }</pre>
  *
- * <h2>线程安全性</h2>
- * <p>该接口的实现是线程安全的。支持多次并发调用 process() 方法。</p>
+ * <h2>Thread Safety</h2>
+ * <p>Implementations of this interface are thread-safe. Multiple concurrent
+ * calls to process() are supported.</p>
  *
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
  */
 public interface IWindowEngine {
     /**
-     * 处理数据流，返回窗口化后的数据
+     * Process data stream and return windowed data.
      *
-     * <p>该方法接收一个数据点流，根据配置的窗口策略进行窗口化处理，
-     * 并返回窗口化后的数据流。</p>
+     * <p>This method receives a data point stream, performs windowing
+     * according to the configured window strategy, and returns a
+     * windowed data stream.</p>
      *
-     * <h3>参数验证</h3>
+     * <h3>Parameter Validation</h3>
      * <ul>
-     *   <li>stream 不能为 null，否则抛出 {@link IllegalArgumentException}</li>
-     * </ul>
+ *   <li>stream must not be null, otherwise throws IllegalArgumentException</li>
+ *   </ul>
      *
-     * <h3>行为特性</h3>
+     * <h3>Behavior Characteristics</h3>
      * <ul>
-     *   <li>支持背压（backpressure）- 具体背压策略由实现类决定</li>
-     *   <li>按时间或数量触发窗口</li>
-     *   <li>处理乱序数据（基于水印机制）</li>
-     * </ul>
+ *   <li>Supports backpressure - strategy determined by implementation</li>
+ *   <li>Triggers windows by time or count</li>
+ *   <li>Handles out-of-order data (based on watermark mechanism)</li>
+ *   </ul>
      *
-     * @param stream 输入的数据流，不能为 null
-     * @return 窗口化后的数据流，永远不会返回 null
-     * @throws IllegalArgumentException 如果 stream 为 null
+     * @param stream input data stream, must not be null
+     * @return windowed data stream, never returns null
+     * @throws IllegalArgumentException if stream is null
      */
     Flux<WindowedData> process(Flux<DataPoint> stream);
 
     /**
-     * 获取当前水印位置
+     * Gets current watermark position.
      *
-     * <p>水印表示系统认为已完全处理的时间点。
-     * 早于水印的数据被认为是迟到的，可能会被丢弃或做特殊处理。</p>
+     * <p>Watermark represents the point in time that the system considers
+     * fully processed. Data earlier than the watermark is considered late and
+     * may be discarded or handled specially.</p>
      *
-     * <h3>返回值</h3>
+     * <h3>Return Value</h3>
      * <ul>
-     *   <li>返回当前水印的时间戳（毫秒）</li>
-     *   <li>如果引擎尚未启动，返回 0</li>
-     * </ul>
+ *   <li>Returns current watermark timestamp in milliseconds</li>
+ *   <li>Returns 0 if engine has not started</li>
+ *   </ul>
      *
-     * @return 当前水印位置的时间戳（毫秒）
+     * @return current watermark position timestamp in milliseconds
      */
     long getCurrentWatermark();
 
     /**
-     * 关闭窗口引擎
+     * Closes the window engine gracefully.
      *
-     * <p>优雅地关闭窗口引擎，执行以下操作：</p>
+     * <p>Gracefully closes the window engine, performing the following:</p>
      * <ul>
-     *   <li>停止接收新数据</li>
-     *   <li>触发所有活动窗口完成</li>
-     *   <li>释放相关资源</li>
-     * </ul>
+ *   <li>Stop receiving new data</li>
+ *   <li>Trigger all active windows to complete</li>
+ *   <li>Release related resources</li>
+ *   </ul>
      *
-     * <h3>关闭保证</h3>
+     * <h3>Shutdown Guarantees</h3>
      * <ul>
-     *   <li>已接收的数据会完成处理</li>
-     *   <li>不会丢弃已触发的窗口</li>
-     *   <li>幂等操作，多次调用安全</li>
-     * </ul>
+ *   <li>Received data will complete processing</li>
+ *   <li>Triggered windows will not be dropped</li>
+ *   <li>Idempotent operation, safe to call multiple times</li>
+ *   </ul>
      *
-     * @return 完成信号，永远不会返回 null
+     * @return completion signal, never returns null
      */
     Mono<Void> close();
 }

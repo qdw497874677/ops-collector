@@ -1,7 +1,6 @@
 package com.otel.gateway.app.window;
 
 import com.otel.gateway.domain.model.DataPoint;
-import com.otel.gateway.domain.model.WindowedData;
 import reactor.core.publisher.Flux;
 
 /**
@@ -27,10 +26,10 @@ import reactor.core.publisher.Flux;
  *
  * <h3>Separation of Concerns</h3>
  * <pre>
- * Domain Layer:   IWindowEngine (this interface) → Defines "what" to do
- * App Layer:      WindowEngineApp, SpanAggregationEngine → Implements "how" to do it
- * Infra Layer:    IWindowRepository, IWAL → Provides "where" to store state
- * Adapter Layer:   Receivers → Bridge external data to domain model
+ * Domain Layer:   IWindowEngine (this interface) - Defines what to do
+ * App Layer:      WindowEngineApp - Implements how to do it
+ * Infra Layer:    IWindowRepository - Provides where to store state
+ * Adapter Layer:   Receivers - Bridge external data to domain model
  * </pre>
  *
  * @param <T> Type of windowed data (e.g., Window, AggregatedSpan)
@@ -42,7 +41,8 @@ public interface IWindowEngine<T> {
     /**
      * Process a stream of data points.
      *
-     * <p>This method initiates reactive stream processing. Implementations must:</p>
+     * <p>This method initiates reactive stream processing.
+     * Implementations must:</p>
      * <ul>
      *   <li>Process all data points eventually (no drops)</li>
      *   <li>Handle backpressure gracefully</li>
@@ -62,9 +62,9 @@ public interface IWindowEngine<T> {
     /**
      * Get current watermark for late data detection.
      *
-     * <p>Watermark represents the "acceptable lateness" threshold.</p>
-     * <p>Data with timestamp < (currentWatermark - allowedLateness)
-     * is considered "late" and may be dropped.</p>
+     * <p>Watermark represents the acceptable lateness threshold.</p>
+     * <p>Data with timestamp less than currentWatermark is considered late
+     * and may be dropped.</p>
      *
      * @return Current watermark timestamp
      */

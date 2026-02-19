@@ -11,134 +11,137 @@ import java.util.List;
 import java.util.ArrayList;
 
 /**
- * 窗口上下文
- * COLA: 管理窗口状态
+ * Window context.
+ * COLA: Manages window state.
  *
- * <p>WindowContext负责管理活动窗口的状态，包括数据点的累积、窗口触发和状态持久化。
- * 它是线程安全的，支持并发数据点添加。</p>
+ * <p>WindowContext is responsible for managing the state of active windows,
+ * including data point accumulation, window triggering, and state persistence.
+ * It is thread-safe and supports concurrent data point addition.</p>
  *
- * <p>主要职责：</p>
+ * <p>Main responsibilities:</p>
  * <ul>
- *   <li>累积数据点到窗口中</li>
- *   <li>跟踪最后更新时间</li>
- *   <li>触发窗口并重置状态</li>
- *   <li>转换为可持久化的WindowState</li>
+ *   <li>Accumulate data points into windows</li>
+ *   <li>Track last update time</li>
+ *   <li>Trigger windows and reset state</li>
+ *   <li>Convert to persistable WindowState</li>
  * </ul>
  *
  * @author OpenTelemetry Gateway Team
  * @since 1.0.0
  */
-public class WindowContext {
+public final class WindowContext {
 
-    /** 窗口键. */
+    /** Window key. */
     private final WindowKey key;
-    /** 窗口对象. */
+    /** Window object. */
     private final Window window;
-    /** 数据点列表. */
+    /** List of data points. */
     private final List<DataPoint> dataPoints;
-    /** 最后更新时间. */
+    /** Last update time. */
     private long lastUpdate;
 
     /**
-     * 构造窗口上下文
+     * Constructs a window context.
      *
-     * @param key 窗口键，标识唯一的窗口
-     * @param window 窗口对象，包含窗口的元数据
-     * @throws IllegalArgumentException 如果key或window为null
+     * @param windowKey window key, identifies unique window
+     * @param windowObj window object, contains window metadata
+     * @throws IllegalArgumentException if windowKey or windowObj is null
      */
-    public WindowContext(WindowKey key, Window window) {
-        if (key == null) {
+    public WindowContext(final WindowKey windowKey, final Window windowObj) {
+        if (windowKey == null) {
             throw new IllegalArgumentException("WindowKey cannot be null");
         }
-        if (window == null) {
+        if (windowObj == null) {
             throw new IllegalArgumentException("Window cannot be null");
         }
-        this.key = key;
-        this.window = window;
+        this.key = windowKey;
+        this.window = windowObj;
         this.dataPoints = new ArrayList<>();
         this.lastUpdate = 0;
     }
 
     /**
-     * 添加数据点到窗口
+     * Adds a data point to the window.
      *
-     * <p>此方法是线程安全的，支持并发调用。数据点会被添加到内部列表中，
-     * 并更新最后更新时间。</p>
+     * <p>This method is thread-safe and supports concurrent calls. Data points
+     * are added to an internal list and the last update time is updated.</p>
      *
-     * @param data 要添加的数据点
-     * @throws IllegalArgumentException 如果data为null
+     * @param dataPoint data point to add
+     * @throws IllegalArgumentException if dataPoint is null
      */
-    public synchronized void addDataPoint(DataPoint data) {
-        if (data == null) {
+    public synchronized void addDataPoint(final DataPoint dataPoint) {
+        if (dataPoint == null) {
             throw new IllegalArgumentException("DataPoint cannot be null");
         }
-        dataPoints.add(data);
-        long timestamp = data.getTimestamp();
+        dataPoints.add(dataPoint);
+        long timestamp = dataPoint.getTimestamp();
         if (timestamp > lastUpdate) {
             lastUpdate = timestamp;
         }
     }
 
     /**
-     * 获取窗口键
+     * Gets the window key.
      *
-     * @return 窗口键
+     * @return the window key
      */
     public WindowKey getKey() {
         return key;
     }
 
     /**
-     * 获取窗口对象
+     * Gets the window object.
      *
-     * @return 窗口对象
+     * @return the window object
      */
     public Window getWindow() {
         return window;
     }
 
     /**
-     * 获取数据点列表的防御性副本
+     * Gets a defensive copy of the data points list.
      *
-     * <p>返回的列表是新的ArrayList实例，修改返回的列表不会影响内部状态。</p>
+     * <p>The returned list is a new ArrayList instance, modifications to the
+     * returned list will not affect internal state.</p>
      *
-     * @return 数据点列表的副本
+     * @return a copy of the data points list
      */
     public List<DataPoint> getDataPoints() {
         return new ArrayList<>(dataPoints);
     }
 
     /**
-     * 获取数据点数量
+     * Gets the number of data points.
      *
-     * @return 当前数据点数量
+     * @return current data point count
      */
     public int getDataPointCount() {
         return dataPoints.size();
     }
 
     /**
-     * 获取最后更新时间
+     * Gets the last update time.
      *
-     * @return 最后更新时间（毫秒）
+     * @return last update time in milliseconds
      */
     public long getLastUpdate() {
         return lastUpdate;
     }
 
     /**
-     * 触发窗口输出并重置状态
+     * Emits window output and resets state.
      *
-     * <p>此方法会：</p>
+     * <p>This method will:</p>
      * <ol>
-     *   <li>创建当前数据点的防御性副本</li>
-     *   <li>清空内部数据点列表</li>
-     *   <li>返回包含所有数据点的WindowedData对象</li>
+     *   <li>Create a defensive copy of current data points</li>
+     *   <li>Clear the internal data points list</li>
+     *   <li>Return a WindowedData object containing all data points</li>
      * </ol>
      *
-     * <p>此方法是线程安全的，确保在多线程环境下正确地清空和返回数据。</p>
+     * <p>This method is thread-safe and ensures correct clearing and returning
+     * of data in multi-threaded environments.</p>
      *
-     * @return 包含所有累积数据点的WindowedData对象
+     * @return WindowedData containing all accumulated data points
      */
     public synchronized WindowedData emitAndReset() {
         List<DataPoint> result = new ArrayList<>(dataPoints);
@@ -147,12 +150,13 @@ public class WindowContext {
     }
 
     /**
-     * 转换为可持久化的WindowState
+     * Converts to persistable WindowState.
      *
-     * <p>此方法创建一个WindowState对象，用于窗口状态的持久化和恢复。
-     * 返回的WindowState包含窗口键、数据点列表和最后更新时间。</p>
+     * <p>This method creates a WindowState object for window state persistence
+     * and recovery. The returned WindowState contains window key, data points
+     * list, and last update time.</p>
      *
-     * @return 包含当前窗口状态的WindowState对象
+     * @return WindowState containing current window state
      */
     public synchronized WindowState toState() {
         WindowState state = new WindowState(key);
@@ -163,25 +167,26 @@ public class WindowContext {
     }
 
     /**
-     * 检查窗口是否为空
+     * Checks if window is empty.
      *
-     * @return 如果窗口中没有数据点则返回true
+     * @return true if window has no data points
      */
     public boolean isEmpty() {
         return dataPoints.isEmpty();
     }
 
     /**
-     * 获取窗口的字符串表示
+     * Gets string representation of the window.
      *
-     * @return 包含窗口键、数据点数量和最后更新时间的字符串
+     * @return string containing window key, data point count, and last
+     *         update time
      */
     @Override
     public String toString() {
-        return "WindowContext{" +
-                "key=" + key +
-                ", dataPoints=" + dataPoints.size() +
-                ", lastUpdate=" + lastUpdate +
-                '}';
+        return "WindowContext{"
+                + "key=" + key
+                + ", dataPoints=" + dataPoints.size()
+                + ", lastUpdate=" + lastUpdate
+                + '}';
     }
 }
