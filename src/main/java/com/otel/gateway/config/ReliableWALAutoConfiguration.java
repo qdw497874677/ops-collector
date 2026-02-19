@@ -70,7 +70,7 @@ public final class ReliableWALAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(EventBus.class)
     public EventBus eventBus() {
-        LOGGER.info("Using InMemoryEventBus as default EventBus implementation");
+        LOGGER.info("Using InMemoryEventBus as default EventBus");
         return new InMemoryEventBus();
     }
 

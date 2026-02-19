@@ -22,6 +22,31 @@ import java.util.Map;
 @Validated
 public final class GatewayProperties {
 
+
+    /** 最大端口号. */
+    private static final int MAX_PORT = 65535;
+
+    /** 默认gRPC端口. */
+    private static final int DEFAULT_GRPC_PORT = 4317;
+
+    /** 默认HTTP端口. */
+    private static final int DEFAULT_HTTP_PORT = 4318;
+
+    /** 默认超时秒数. */
+    private static final int DEFAULT_TIMEOUT_SECONDS = 60;
+
+    /** 默认Redis端口. */
+    private static final int DEFAULT_REDIS_PORT = 6379;
+
+    /** 默认分区数量. */
+    private static final int DEFAULT_PARTITION_COUNT = 16;
+
+    /** 默认心跳间隔秒数. */
+    private static final int DEFAULT_HEARTBEAT_INTERVAL_SECONDS = 5;
+
+    /** 默认缓冲区大小. */
+    private static final int DEFAULT_BUFFER_SIZE = 100000;
+
     /** 接收器配置. */
     private ReceiversConfig receivers = new ReceiversConfig();
 
@@ -252,8 +277,8 @@ public final class GatewayProperties {
 
         /** 端口号. */
         @Min(1)
-        @Max(65535)
-        private int port = 4317;
+        @Max(MAX_PORT)
+        private int port = DEFAULT_GRPC_PORT;
 
         /**
          * 获取端口号.
@@ -281,8 +306,8 @@ public final class GatewayProperties {
 
         /** 端口号. */
         @Min(1)
-        @Max(65535)
-        private int port = 4318;
+        @Max(MAX_PORT)
+        private int port = DEFAULT_HTTP_PORT;
 
         /**
          * 获取端口号.
@@ -426,7 +451,7 @@ public final class GatewayProperties {
     public static final class SessionConfig {
 
         /** 会话间隔. */
-        private Duration gap = Duration.ofSeconds(60);
+        private Duration gap = Duration.ofSeconds(DEFAULT_TIMEOUT_SECONDS);
 
         /** 最大窗口持续时间. */
         private Duration maxDuration = Duration.ofHours(1);
@@ -474,7 +499,8 @@ public final class GatewayProperties {
     public static final class WatermarkConfig {
 
         /** 允许延迟时间. */
-        private Duration allowedLateness = Duration.ofSeconds(60);
+        private Duration allowedLateness =
+            Duration.ofSeconds(DEFAULT_TIMEOUT_SECONDS);
 
         /**
          * 获取允许延迟时间.
@@ -537,13 +563,13 @@ public final class GatewayProperties {
         private String redisHost = "localhost";
 
         /** Redis端口. */
-        private int redisPort = 6379;
+        private int redisPort = DEFAULT_REDIS_PORT;
 
         /** 键前缀. */
         private String keyPrefix = "wal";
 
         /** 分区数量. */
-        private int partitionCount = 16;
+        private int partitionCount = DEFAULT_PARTITION_COUNT;
 
         /** 是否自动分区. */
         private boolean autoPartitioning = false;
@@ -555,7 +581,8 @@ public final class GatewayProperties {
         private String instanceSetKey = "wal:instances";
 
         /** 心跳间隔秒数. */
-        private long heartbeatIntervalSeconds = 5;
+        private long heartbeatIntervalSeconds =
+            DEFAULT_HEARTBEAT_INTERVAL_SECONDS;
 
         /**
          * 获取接收配置.
@@ -747,7 +774,7 @@ public final class GatewayProperties {
         private String type = "memory";
 
         /** 缓冲区大小. */
-        private int bufferSize = 100000;
+        private int bufferSize = DEFAULT_BUFFER_SIZE;
 
         /**
          * 获取接收类型.
@@ -975,7 +1002,8 @@ public final class GatewayProperties {
         private List<String> groupByAttributes = new ArrayList<>();
 
         /** 最大窗口持续时间. */
-        private Duration maxWindowDuration = Duration.ofSeconds(60);
+        private Duration maxWindowDuration =
+            Duration.ofSeconds(DEFAULT_TIMEOUT_SECONDS);
 
         /** 结束窗口属性. */
         private String endWindowAttribute;
