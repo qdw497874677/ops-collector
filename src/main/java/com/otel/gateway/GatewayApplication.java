@@ -11,13 +11,11 @@ import org.springframework.context.ConfigurableApplicationContext;
  * @since 1.0.0
  */
 @SpringBootApplication
-public final class GatewayApplication {
+public class GatewayApplication {
 
     /** Spring应用上下文. */
     private static ConfigurableApplicationContext context;
 
-    /** 私有构造函数，防止实例化. */
-    private GatewayApplication() { }
 
     /**
      * 应用程序入口点。

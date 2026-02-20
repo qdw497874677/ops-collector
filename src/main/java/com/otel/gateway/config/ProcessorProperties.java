@@ -11,7 +11,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @since 1.0.0
  */
 @ConfigurationProperties(prefix = "gateway.processor")
-public final class ProcessorProperties {
+public class ProcessorProperties {
 
     /** 默认内存限制 MiB. */
     private static final long DEFAULT_MEMORY_LIMIT_MIB = 512L;

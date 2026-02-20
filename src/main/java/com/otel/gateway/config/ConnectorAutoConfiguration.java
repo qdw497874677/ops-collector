@@ -23,7 +23,7 @@ import java.util.List;
 @EnableConfigurationProperties(ConnectorProperties.class)
 @ConditionalOnProperty(prefix = "gateway.connector", name = "enabled",
         havingValue = "true", matchIfMissing = true)
-public final class ConnectorAutoConfiguration {
+public class ConnectorAutoConfiguration {
 
     /**
      * 创建Span到Metric连接器Bean.

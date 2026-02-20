@@ -32,7 +32,7 @@ import java.util.Map;
 @Configuration
 @EnableConfigurationProperties({
         GatewayProperties.class, ProcessorProperties.class})
-public final class ProcessorAutoConfiguration {
+public class ProcessorAutoConfiguration {
 
     /** 网关配置. */
     private final GatewayProperties gatewayProperties;

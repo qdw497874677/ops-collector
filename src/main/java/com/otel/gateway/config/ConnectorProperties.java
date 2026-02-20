@@ -11,7 +11,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @since 1.0.0
  */
 @ConfigurationProperties(prefix = "gateway.connector")
-public final class ConnectorProperties {
+public class ConnectorProperties {
 
     /** 是否启用连接器. */
     private boolean enabled = true;

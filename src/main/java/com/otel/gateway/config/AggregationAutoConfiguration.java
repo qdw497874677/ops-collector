@@ -22,7 +22,7 @@ import java.util.Map;
 @EnableConfigurationProperties(GatewayProperties.class)
 @ConditionalOnProperty(prefix = "gateway.window.engine", name = "type",
         havingValue = "aggregation")
-public final class AggregationAutoConfiguration {
+public class AggregationAutoConfiguration {
 
     /** 网关属性配置. */
     private final GatewayProperties properties;

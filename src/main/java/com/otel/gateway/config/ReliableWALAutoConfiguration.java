@@ -47,7 +47,7 @@ import java.nio.ByteBuffer;
                        havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(ReliableWALConfig.class)
 @EnableScheduling
-public final class ReliableWALAutoConfiguration {
+public class ReliableWALAutoConfiguration {
 
     /** Logger. */
     private static final Logger LOGGER =

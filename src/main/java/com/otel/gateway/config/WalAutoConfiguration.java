@@ -28,7 +28,7 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 @EnableConfigurationProperties(GatewayProperties.class)
-public final class WalAutoConfiguration {
+public class WalAutoConfiguration {
 
     /** Logger. */
     private static final Logger LOGGER =

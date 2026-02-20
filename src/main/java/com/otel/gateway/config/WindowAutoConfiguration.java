@@ -26,7 +26,7 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 @EnableConfigurationProperties(GatewayProperties.class)
-public final class WindowAutoConfiguration {
+public class WindowAutoConfiguration {
 
     /** 网关属性配置. */
     private final GatewayProperties properties;

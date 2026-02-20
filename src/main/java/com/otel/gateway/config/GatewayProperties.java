@@ -20,7 +20,7 @@ import java.util.Map;
  */
 @ConfigurationProperties(prefix = "gateway")
 @Validated
-public final class GatewayProperties {
+public class GatewayProperties {
 
 
     /** 最大端口号. */

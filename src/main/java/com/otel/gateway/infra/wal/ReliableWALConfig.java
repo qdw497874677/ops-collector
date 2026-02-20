@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * 可靠 WAL 配置属性.
  */
 @ConfigurationProperties(prefix = "gateway.wal.reliable")
-public final class ReliableWALConfig {
+public class ReliableWALConfig {
     /** 默认恢复任务间隔（60秒）. */
     private static final long DEFAULT_RECOVERY_INTERVAL_MS = 60000;
     /** 默认pending超时（5分钟）. */

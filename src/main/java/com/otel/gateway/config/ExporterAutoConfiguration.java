@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 @EnableConfigurationProperties(GatewayProperties.class)
-public final class ExporterAutoConfiguration {
+public class ExporterAutoConfiguration {
 
     /** 默认OTLP gRPC端口. */
     private static final int DEFAULT_OTLP_PORT = 4317;
