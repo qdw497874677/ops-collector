@@ -471,3 +471,102 @@ Parameter 0 of constructor in ... required a bean of type ... that could not be 
 5. **验证后提交** - 运行测试、格式化、检查代码风格
 
 **关键**：不猜测、不假设。查看代码、运行命令、基于证据工作。
+
+---
+
+## ⚠️ 重要约束（新增）
+
+### Spring 框架限制
+
+| 注解 | 限制 | 原因 |
+|------|------|------|
+| `@Configuration` | 不能是 final | CGLIB 代理 |
+| `@ConfigurationProperties` | 不能是 final | Bean 代理 |
+| `@SpringBootApplication` | 不能是 final | CGLIB 代理 |
+| `@SpringBootApplication` | 需要公共构造函数 | 反射实例化 |
+
+```java
+// ❌ 错误
+public final class ProcessorAutoConfiguration { }
+
+// ✅ 正确
+public class ProcessorAutoConfiguration { }
+```
+
+### Checkstyle 常量命名
+
+```java
+// ✅ 正确 - 静态常量大写
+private static final Logger LOGGER = LoggerFactory.getLogger(Xxx.class);
+private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+// ❌ 错误 - 小写命名
+private static final Logger logger = ...;
+```
+
+### 资源管理最佳实践
+
+```java
+// ✅ 正确 - 使用连接池
+try (StatefulRedisConnection<String, byte[]> conn = connectionPool.borrowObject()) {
+    // 使用连接，try-with-resources 自动归还
+}
+
+// ❌ 错误 - 每次新建连接（资源泄漏）
+try (StatefulRedisConnection<byte[], byte[]> conn = redisClient.connect(...)) {
+    // 每次创建新连接，导致资源泄漏！
+}
+```
+
+### 性能优化：去重检查
+
+```java
+// ❌ 错误 - O(n) 复杂度
+context.getDataPoints().stream()
+    .anyMatch(dp -> dp.getTimestamp() == data.getTimestamp());
+
+// ✅ 正确 - O(1) 复杂度
+private final ConcurrentHashMap<WindowKey, Set<String>> deduplication;
+
+String key = data.getTimestamp() + ":" + data.getAttributes().hashCode();
+Set<String> set = deduplication.computeIfAbsent(windowKey, k -> ConcurrentHashMap.newKeySet());
+if (!set.add(key)) {
+    return true; // 已存在
+}
+// 记得在窗口关闭时清理：deduplication.remove(windowKey);
+```
+
+### Docker 依赖测试
+
+部分测试需要 Docker 环境（Testcontainers）：
+- `PartitionManagerTest`
+- `RedisInstanceRegistryTest`
+- `WalAutoConfigurationTest`
+
+无 Docker 环境时跳过：
+```bash
+mvn test -Dtest="!*PartitionManagerTest,!*RedisInstanceRegistryTest,!*WalAutoConfigurationTest"
+```
+
+---
+
+## 🎯 代码质量优先级
+
+### P0 - 立即修复
+- 架构违规（半初始化对象、依赖倒置违反）
+- 资源泄漏（连接未释放、文件未关闭）
+- 线程安全（竞态条件、内存泄漏）
+- 性能问题（O(n²) → O(1)）
+
+### P1 - 本周修复
+- 代码规范（Checkstyle 违规）
+- 缺失文档（package-info, Javadoc）
+- 命名规范（常量、参数 final）
+
+### P2 - 下个迭代
+- 代码重复（DRY 原则）
+- 魔法数字（提取常量）
+- 异常处理（简化、明确）
+
+**原则**：功能正确性 > 代码美观性 > 架构健康 > 规范合规
+
